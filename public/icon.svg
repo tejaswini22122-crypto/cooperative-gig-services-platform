@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <linearGradient id="coopGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#146C43" />
+      <stop offset="100%" stop-color="#0A462B" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#E2E8F0" />
+    </linearGradient>
+    <filter id="dropShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0F172A" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+
+  <!-- Background rounded squircle -->
+  <rect width="512" height="512" rx="108" fill="url(#coopGrad)" />
+  
+  <!-- Subtle pattern ring -->
+  <circle cx="256" cy="256" r="216" fill="none" stroke="#22C55E" stroke-width="4" stroke-dasharray="12 10" opacity="0.4" />
+  
+  <!-- Central emblem shield -->
+  <g filter="url(#dropShadow)">
+    <path d="M256 96 L376 148 C376 250 326 338 256 384 C186 338 136 250 136 148 Z" 
+          fill="#0F172A" stroke="url(#goldGrad)" stroke-width="8" stroke-linejoin="round" />
+  </g>
+
+  <!-- Handshake & Solidarity Knot inside shield -->
+  <g transform="translate(176, 170) scale(0.625)" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Left Hand / Arm -->
+    <path d="M20 140 L80 140 C100 140 120 120 140 100 L180 60 C195 45 220 45 235 60 C250 75 250 100 235 115 L190 160" stroke="#FFFFFF" />
+    <!-- Right Hand / Clasp -->
+    <path d="M236 140 L176 140 C156 140 136 120 116 100 L76 60 C61 45 36 45 21 60 C6 75 6 100 21 115 L66 160" stroke="url(#goldGrad)" />
+    <!-- Center interlocking heart/solidarity ring -->
+    <circle cx="128" cy="140" r="32" fill="#146C43" stroke="#22C55E" stroke-width="8" />
+  </g>
+
+  <!-- Golden Stars of Quality & Fair Wages -->
+  <polygon points="256,120 262,136 278,136 265,146 270,162 256,152 242,162 247,146 234,136 250,136" fill="url(#goldGrad)" />
+  
+  <!-- Lower Ribbon / Banner Text "CO-OP" -->
+  <rect x="160" y="396" width="192" height="42" rx="21" fill="url(#goldGrad)" />
+  <text x="256" y="424" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="800" fill="#0F172A" text-anchor="middle" letter-spacing="3">CO-OP</text>
+</svg>

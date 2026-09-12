@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Offline Mode – Co-op Connect</title>
+  <meta name="theme-color" content="#146C43" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #0F172A;
+      color: #F8FAFC;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+    .card {
+      background: #1E293B;
+      border: 1px solid #334155;
+      border-radius: 20px;
+      padding: 36px 28px;
+      max-width: 520px;
+      width: 100%;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(245, 158, 11, 0.15);
+      color: #FBBF24;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      margin-bottom: 20px;
+    }
+    .icon-wrapper {
+      width: 72px;
+      height: 72px;
+      background: rgba(20, 108, 67, 0.25);
+      border: 2px solid #146C43;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 20px;
+      color: #34D399;
+    }
+    h1 {
+      font-size: 22px;
+      font-weight: 800;
+      color: #FFFFFF;
+      margin-bottom: 12px;
+      line-height: 1.3;
+    }
+    p {
+      font-size: 14px;
+      color: #94A3B8;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+    .btn-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    .btn-primary {
+      background: #146C43;
+      color: #FFFFFF;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 0.2s;
+    }
+    .btn-primary:hover { background: #167a4c; }
+    .btn-secondary {
+      background: #334155;
+      color: #E2E8F0;
+      border: 1px solid #475569;
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-secondary:hover { background: #475569; }
+    .emergency-box {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.25);
+      border-radius: 14px;
+      padding: 14px;
+      margin-top: 16px;
+      text-align: left;
+    }
+    .emergency-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #F87171;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .emergency-links {
+      display: flex;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .emergency-btn {
+      flex: 1;
+      text-align: center;
+      padding: 8px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .emergency-tel { background: #DC2626; color: #FFF; }
+    .emergency-sms { background: #475569; color: #FFF; }
+    .limitation-list {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid #334155;
+      font-size: 11px;
+      color: #64748B;
+      text-align: left;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">
+      <span>Offline Mode Active</span>
+    </div>
+
+    <div class="icon-wrapper">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="1" y1="1" x2="23" y2="23"></line>
+        <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+        <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+        <path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path>
+        <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+        <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+        <line x1="12" y1="20" x2="12.01" y2="20"></line>
+      </svg>
+    </div>
+
+    <h1>You’re offline, but Co-op Connect is still with you.</h1>
+    <p>
+      Your saved bookings, active worker jobs, downloaded training materials, and local offline action queue remain fully accessible on this device.
+    </p>
+
+    <div class="btn-group">
+      <button class="btn-primary" onclick="window.location.reload();">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2v6h-6"></path><path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path><path d="M3 22v-6h6"></path><path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path></svg>
+        Try Again / Reconnect
+      </button>
+
+      <a href="/?shortcut=bookings" class="btn-secondary">
+        View Saved Bookings
+      </a>
+
+      <a href="/?shortcut=worker_jobs" class="btn-secondary">
+        View Saved Jobs (Workers)
+      </a>
+
+      <a href="/?shortcut=sync_queue" class="btn-secondary">
+        View Sync Queue & Actions
+      </a>
+    </div>
+
+    <!-- Emergency Hub Contacts available offline -->
+    <div class="emergency-box">
+      <div class="emergency-title">
+        <span>🚨 Need Immediate Emergency Cooperative Help?</span>
+      </div>
+      <div style="font-size: 12px; color: #CBD5E1;">
+        Direct cellular calling works even without internet data:
+      </div>
+      <div class="emergency-links">
+        <a href="tel:18002667000" class="emergency-btn emergency-tel">Call 1800-266-7000</a>
+        <a href="sms:+918002667000?body=Emergency%20Cooperative%20Service%20Request" class="emergency-btn emergency-sms">Send SMS</a>
+      </div>
+    </div>
+
+    <div class="limitation-list">
+      <strong>Connectivity Notice:</strong> Live GPS worker tracking, OTP verification, instant worker matching, cloud AI classification, and digital bank payments require an active internet connection and will complete automatically once you reconnect.
+    </div>
+  </div>
+</body>
+</html>

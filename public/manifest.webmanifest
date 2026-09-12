@@ -1,0 +1,75 @@
+{
+  "id": "/",
+  "name": "Co-op Connect – Cooperative Home & Community Services",
+  "short_name": "Co-op Connect",
+  "description": "Trusted cooperative household and community services with fair wages and worker welfare.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#146C43",
+  "background_color": "#F8FAFC",
+  "categories": ["lifestyle", "utilities", "business", "social"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Book Service",
+      "short_name": "Book",
+      "description": "Book a verified cooperative home service",
+      "url": "/?shortcut=book",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Emergency Help",
+      "short_name": "Emergency",
+      "description": "Instant 24/7 emergency cooperative repair help",
+      "url": "/?shortcut=emergency",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "My Bookings",
+      "short_name": "Bookings",
+      "description": "Track active and past cooperative bookings",
+      "url": "/?shortcut=bookings",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Worker Jobs",
+      "short_name": "Jobs",
+      "description": "Access worker member dispatch and offline job updates",
+      "url": "/?shortcut=worker_jobs",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192" }]
+    }
+  ]
+}

@@ -1,0 +1,428 @@
+// Co-op Connect Unified API & Offline Abstraction Layer
+import { syncManager } from './syncManager';
+import { offlineStorage, DB_STORES } from './offlineStorage';
+import { Booking, Worker, ServiceCategory } from '../types';
+import { OfflineActionType, PendingPhotoUpload } from '../pwa/types';
+
+export interface CreateBookingParams {
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string;
+  city: 'Bengaluru' | 'Mysuru' | 'Hubballi' | 'Belagavi';
+  serviceId: string;
+  serviceName: string;
+  subService: string;
+  bookingDate: string;
+  timeSlot: string;
+  instructions?: string;
+  problemDescription?: string;
+  isEmergency?: boolean;
+  baseLabour: number;
+  total: number;
+  paymentMethod?: 'UPI' | 'RuPay Card' | 'Net Banking' | 'Wallet' | 'Cash';
+}
+
+export class NetworkRequiredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NetworkRequiredError';
+  }
+}
+
+export const apiLayer = {
+  // Check if currently online (taking simulation into account)
+  isOnline(): boolean {
+    const status = syncManager.getStatus();
+    return status === 'online' || status === 'weak_connection' || status === 'sync_complete';
+  },
+
+  // 1. Create Booking (Online or Offline)
+  async createBooking(params: CreateBookingParams): Promise<{ booking: Booking; isOfflineDraft: boolean }> {
+    const isCurrentlyOnline = this.isOnline();
+    const timestamp = new Date().toISOString();
+    const localId = `booking_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    
+    // Generate code
+    const bookingCode = isCurrentlyOnline
+      ? `COOP-2026-${Math.floor(1000 + Math.random() * 9000)}`
+      : `OFFLINE-COOP-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const newBooking: Booking = {
+      id: localId,
+      bookingCode,
+      customerId: params.customerId,
+      customerName: params.customerName,
+      customerPhone: params.customerPhone,
+      customerAddress: params.customerAddress,
+      city: params.city,
+      workerId: isCurrentlyOnline ? 'w1' : 'pending_offline_sync',
+      workerName: isCurrentlyOnline ? 'Ramesh Kumar' : 'Assigning After Sync',
+      workerPhone: isCurrentlyOnline ? '+91 98450 12345' : '—',
+      workerAvatar: 'https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150',
+      cooperativeSociety: 'South Bengaluru Labour & Artisans Cooperative',
+      serviceId: params.serviceId,
+      serviceName: params.serviceName,
+      subService: params.subService,
+      bookingDate: params.bookingDate,
+      timeSlot: params.timeSlot,
+      instructions: params.instructions,
+      problemDescription: params.problemDescription,
+      isEmergency: params.isEmergency,
+      status: isCurrentlyOnline ? 'confirmed' : 'confirmed',
+      otp: Math.floor(1000 + Math.random() * 9000).toString(),
+      pricing: {
+        baseLabour: params.baseLabour,
+        estimatedHours: 1.5,
+        materialEstimated: 0,
+        workerWage: Math.round(params.total * 0.75),
+        cooperativeSocietyShare: Math.round(params.total * 0.10),
+        welfareFundContribution: Math.round(params.total * 0.05),
+        technologyCost: Math.round(params.total * 0.05),
+        emergencyReserve: Math.round(params.total * 0.05),
+        total: params.total,
+        privateAppComparisonTotal: Math.round(params.total * 1.5)
+      },
+      paymentStatus: params.paymentMethod === 'Cash' ? 'cash_on_delivery' : 'pending',
+      paymentMethod: params.paymentMethod || 'UPI',
+      timeline: {
+        confirmedAt: timestamp
+      }
+    };
+
+    // Store in IndexedDB
+    const record = {
+      ...newBooking,
+      localId,
+      serverId: isCurrentlyOnline ? newBooking.bookingCode : undefined,
+      syncStatus: isCurrentlyOnline ? ('synced' as const) : ('pending' as const),
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      lastSyncedAt: isCurrentlyOnline ? timestamp : undefined,
+      retryCount: 0,
+      deviceTimestamp: Date.now()
+    };
+
+    await offlineStorage.putOne(DB_STORES.BOOKINGS, record);
+    await offlineStorage.putOne(DB_STORES.WORKER_JOBS, record);
+
+    if (!isCurrentlyOnline) {
+      // Queue offline action with unique idempotency key
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_create_booking_${localId}`,
+        actionType: 'CREATE_BOOKING',
+        relatedEntityId: localId,
+        relatedEntityType: 'booking',
+        payload: {
+          booking: newBooking,
+          deviceNote: 'Offline booking created by customer'
+        }
+      });
+      await syncManager.notifyQueueChanged();
+    }
+
+    return { booking: newBooking, isOfflineDraft: !isCurrentlyOnline };
+  },
+
+  // 2. Update Booking Status (e.g. worker transitions: travel, arrived, started, completed)
+  async updateBookingStatus(
+    bookingId: string, 
+    status: Booking['status'], 
+    extraPayload: Record<string, any> = {}
+  ): Promise<{ success: boolean; isOffline: boolean }> {
+    if (!bookingId) {
+      return { success: false, isOffline: !this.isOnline() };
+    }
+    const isCurrentlyOnline = this.isOnline();
+    const timestamp = new Date().toISOString();
+
+    const booking = await offlineStorage.getOne<any>(DB_STORES.BOOKINGS, bookingId);
+    if (booking) {
+      booking.status = status;
+      if (!booking.timeline) booking.timeline = {};
+      if (status === 'on_the_way') booking.timeline.onTheWayAt = timestamp;
+      if (status === 'arrived') booking.timeline.arrivedAt = timestamp;
+      if (status === 'service_started') booking.timeline.startedAt = timestamp;
+      if (status === 'completed') booking.timeline.completedAt = timestamp;
+      
+      booking.syncStatus = isCurrentlyOnline ? 'synced' : 'pending';
+      booking.updatedAt = timestamp;
+      await offlineStorage.putOne(DB_STORES.BOOKINGS, booking);
+      await offlineStorage.putOne(DB_STORES.WORKER_JOBS, booking);
+    }
+
+    if (!isCurrentlyOnline) {
+      let actionType: OfflineActionType = 'UPDATE_BOOKING_STATUS';
+      if (status === 'assigned') actionType = 'ACCEPT_JOB';
+      else if (status === 'on_the_way') actionType = 'START_TRAVEL';
+      else if (status === 'arrived') actionType = 'MARK_ARRIVED';
+      else if (status === 'service_started') actionType = 'START_WORK';
+      else if (status === 'completed') actionType = 'MARK_WORK_COMPLETE';
+
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_status_${bookingId}_${status}_${Date.now()}`,
+        actionType,
+        relatedEntityId: bookingId,
+        relatedEntityType: 'booking',
+        payload: { status, ...extraPayload, timestamp }
+      });
+      await syncManager.notifyQueueChanged();
+    }
+
+    return { success: true, isOffline: !isCurrentlyOnline };
+  },
+
+  // 3. Save Offline Photo with local compression
+  async savePhotoEvidence(
+    bookingOrJobId: string, 
+    file: File, 
+    photoType: 'before_photo' | 'after_photo' | 'complaint_evidence' | 'issue_photo',
+    userRole: string
+  ): Promise<PendingPhotoUpload> {
+    const isCurrentlyOnline = this.isOnline();
+    // Compress photo via canvas to optimize local IndexedDB storage
+    const dataUrl = await this.compressImageFile(file, 800, 0.7);
+    const sizeBytes = Math.round(dataUrl.length * 0.75);
+
+    const saved = await offlineStorage.savePendingPhoto({
+      bookingOrJobId,
+      photoType,
+      userRole,
+      fileName: file.name,
+      mimeType: file.type || 'image/jpeg',
+      sizeBytes,
+      dataUrl
+    });
+
+    if (!isCurrentlyOnline) {
+      const actionType: OfflineActionType = photoType === 'before_photo' 
+        ? 'UPLOAD_BEFORE_PHOTO' 
+        : 'UPLOAD_AFTER_PHOTO';
+
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_photo_${saved.localId}`,
+        actionType,
+        relatedEntityId: bookingOrJobId,
+        relatedEntityType: 'photo',
+        payload: { photoId: saved.localId, photoType }
+      });
+      await syncManager.notifyQueueChanged();
+    }
+
+    return saved;
+  },
+
+  // 4. Offline Rule-Based Service Suggestion (Strictly labeled as rule-based fallback, NEVER AI)
+  getOfflineRuleBasedCategorySuggestion(text: string): { 
+    matchedCategory: string | null; 
+    suggestedSubService: string | null;
+    ruleKeywords: string[];
+    notice: string;
+  } {
+    const lower = text.toLowerCase();
+    
+    // Rule definitions
+    const rules = [
+      {
+        category: 'cat_plumbing',
+        name: 'Plumbing & Sanitation',
+        sub: 'Tap Leakage & Pipeline Repair',
+        keywords: ['leak', 'pipe', 'tap', 'water', 'basin', 'drain', 'flush', 'sink', 'tank', 'valve', 'sewage']
+      },
+      {
+        category: 'cat_electrical',
+        name: 'Electrical & Power Systems',
+        sub: 'Switchboard / Wiring Repair',
+        keywords: ['switch', 'wire', 'fuse', 'power', 'spark', 'fan', 'light', 'mcb', 'shock', 'socket', 'bulb']
+      },
+      {
+        category: 'cat_ac',
+        name: 'AC & Appliance Care',
+        sub: 'AC Cooling & Deep Foam Wash',
+        keywords: ['ac', 'cooling', 'air conditioner', 'filter', 'fridge', 'refrigerator', 'washing machine', 'geyser']
+      },
+      {
+        category: 'cat_carpentry',
+        name: 'Carpentry & Woodwork',
+        sub: 'Door Hinge & Lock Repair',
+        keywords: ['wood', 'door', 'lock', 'hinge', 'cupboard', 'drawer', 'furniture', 'shelf', 'table', 'chair']
+      },
+      {
+        category: 'cat_cleaning',
+        name: 'Deep Cleaning & Sanitization',
+        sub: 'Full Home Deep Cleaning',
+        keywords: ['clean', 'dust', 'wash', 'stain', 'floor', 'mopping', 'bathroom clean', 'kitchen clean']
+      },
+      {
+        category: 'cat_elderly',
+        name: 'Elderly & Patient Care',
+        sub: 'Post-Operative Recovery Assistant',
+        keywords: ['elder', 'senior', 'patient', 'nurse', 'nursing', 'caregiver', 'dressing', 'bedridden']
+      }
+    ];
+
+    for (const rule of rules) {
+      const hit = rule.keywords.filter((k) => lower.includes(k));
+      if (hit.length > 0) {
+        return {
+          matchedCategory: rule.category,
+          suggestedSubService: rule.sub,
+          ruleKeywords: hit,
+          notice: 'Offline basic suggestion (rule-based). Connect to the internet for AI-assisted classification.'
+        };
+      }
+    }
+
+    return {
+      matchedCategory: null,
+      suggestedSubService: null,
+      ruleKeywords: [],
+      notice: 'No offline rule matched. Connect to internet for AI-assisted semantic classification.'
+    };
+  },
+
+  // 5. Network-Only Actions: OTP Login
+  async requestOtpLogin(phone: string): Promise<{ success: boolean; message: string }> {
+    if (!this.isOnline()) {
+      throw new NetworkRequiredError(
+        'Sending OTP requires an active internet connection. Please reconnect or use previously saved offline credentials.'
+      );
+    }
+    return { success: true, message: `OTP sent to ${phone}` };
+  },
+
+  // 5. Offline Reference Data & Queries
+  async getBookings(): Promise<Booking[]> {
+    const list = await offlineStorage.getAll<Booking>(DB_STORES.BOOKINGS);
+    return list;
+  },
+
+  async getWorkers(): Promise<Worker[]> {
+    const list = await offlineStorage.getAll<Worker>(DB_STORES.WORKER_PROFILES);
+    return list;
+  },
+
+  async getServices(): Promise<ServiceCategory[]> {
+    const list = await offlineStorage.getAll<ServiceCategory>(DB_STORES.SERVICE_CATEGORIES);
+    return list;
+  },
+
+  async addRating(bookingId: string, rating: number, feedback?: string): Promise<{ success: boolean }> {
+    if (!bookingId) {
+      return { success: false };
+    }
+    const isOffline = !this.isOnline();
+    const booking = await offlineStorage.getOne<any>(DB_STORES.BOOKINGS, bookingId);
+    if (booking) {
+      booking.rating = rating;
+      booking.reviewNotes = feedback;
+      await offlineStorage.putOne(DB_STORES.BOOKINGS, booking);
+    }
+    if (isOffline) {
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_rating_${bookingId}`,
+        actionType: 'ADD_RATING',
+        relatedEntityType: 'booking',
+        relatedEntityId: bookingId,
+        payload: { bookingId, rating, feedback }
+      });
+      await syncManager.notifyQueueChanged();
+    }
+    return { success: true };
+  },
+
+  // 6. Network-Only Actions: Real Digital Payment Processing
+  async processDigitalPayment(
+    bookingId: string, 
+    method: string, 
+    amount: number
+  ): Promise<{ success: boolean; txnId?: string; message: string }> {
+    if (!bookingId) {
+      return { success: false, message: 'Invalid booking ID' };
+    }
+    if (!this.isOnline()) {
+      // Preserve payment intent locally
+      const booking = await offlineStorage.getOne<any>(DB_STORES.BOOKINGS, bookingId);
+      if (booking) {
+        booking.paymentStatus = 'pending';
+        booking.offlinePaymentIntent = { method, amount, timestamp: new Date().toISOString() };
+        await offlineStorage.putOne(DB_STORES.BOOKINGS, booking);
+      }
+      throw new NetworkRequiredError(
+        'Digital payment processing requires internet connectivity. Your payment intent has been saved and will complete once you reconnect, or you may choose Cash on Completion.'
+      );
+    }
+    return { 
+      success: true, 
+      txnId: `TXN-COOP-${Date.now().toString().slice(-6)}`, 
+      message: 'Payment verified and credited directly to worker escrow.' 
+    };
+  },
+
+  async processOnlinePayment(bookingId: string, method: string, amount: number): Promise<{ success: boolean; txnId?: string; message: string }> {
+    return this.processDigitalPayment(bookingId, method, amount);
+  },
+
+  async recordCashPayment(bookingId: string, amount: number): Promise<{ success: boolean; message: string }> {
+    if (!bookingId) {
+      return { success: false, message: 'Invalid booking ID' };
+    }
+    const isOffline = !this.isOnline();
+    const booking = await offlineStorage.getOne<any>(DB_STORES.BOOKINGS, bookingId);
+    if (booking) {
+      booking.paymentStatus = 'paid_cash';
+      booking.paymentMethod = 'Cash';
+      booking.status = 'completed';
+      booking.syncStatus = isOffline ? 'pending' : 'synced';
+      await offlineStorage.putOne(DB_STORES.BOOKINGS, booking);
+    }
+
+    if (isOffline) {
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_cash_pay_${bookingId}`,
+        actionType: 'RECORD_CASH_PAYMENT',
+        relatedEntityType: 'booking',
+        relatedEntityId: bookingId,
+        payload: { bookingId, amount, method: 'Cash' }
+      });
+      await syncManager.notifyQueueChanged();
+    }
+
+    return {
+      success: true,
+      message: isOffline 
+        ? 'Cash settlement recorded locally. Pending sync to cooperative audit log.' 
+        : 'Cash settlement confirmed in cooperative ledger.'
+    };
+  },
+
+  // Image compressor helper
+  async compressImageFile(file: File, maxWidth = 800, quality = 0.7): Promise<string> {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let width = img.width;
+          let height = img.height;
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } else {
+            resolve(e.target?.result as string);
+          }
+        };
+        img.src = e.target?.result as string;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+};
