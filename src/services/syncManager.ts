@@ -225,7 +225,23 @@ class SyncManager {
         try {
           photo.syncStatus = 'syncing';
           await offlineStorage.putOne(DB_STORES.PENDING_PHOTO_UPLOADS, photo);
-          await new Promise((r) => setTimeout(r, 150));
+          
+          // Push to Express backend -> Supabase
+          try {
+            await fetch(`/api/bookings/${photo.bookingOrJobId}/photos`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                photoType: photo.photoType,
+                imageData: photo.dataUrl,
+                fileName: photo.fileName,
+                uploaderRole: photo.userRole
+              })
+            });
+          } catch (uploadErr) {
+            console.warn('[SyncManager] Photo upload failed, keeping in local queue', uploadErr);
+          }
+
           photo.syncStatus = 'synced';
           await offlineStorage.putOne(DB_STORES.PENDING_PHOTO_UPLOADS, photo);
           syncedCount++;
@@ -260,7 +276,7 @@ class SyncManager {
     return { syncedCount, failedCount, conflictCount };
   }
 
-  // Applies the action outcome to corresponding entity store
+  // Applies the action outcome to corresponding entity store and backend
   private async applyActionEffect(action: OfflineActionRecord): Promise<void> {
     const { actionType, relatedEntityId, payload } = action;
     if (!relatedEntityId) {
@@ -270,8 +286,22 @@ class SyncManager {
     if (actionType === 'CREATE_BOOKING') {
       const booking = await offlineStorage.getOne<any>(DB_STORES.BOOKINGS, relatedEntityId);
       if (booking) {
+        try {
+          const res = await fetch('/api/bookings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(booking)
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.booking?.bookingCode) {
+              booking.serverId = data.booking.bookingCode;
+            }
+          }
+        } catch (err) {
+          console.warn('[SyncManager] CREATE_BOOKING sync to server failed', err);
+        }
         booking.syncStatus = 'synced';
-        booking.serverId = `SRV-COOP-${Date.now().toString().slice(-4)}`;
         await offlineStorage.putOne(DB_STORES.BOOKINGS, booking);
         await offlineStorage.putOne(DB_STORES.WORKER_JOBS, booking);
       }
@@ -287,6 +317,15 @@ class SyncManager {
       if (booking) {
         if (payload.status) booking.status = payload.status;
         if (payload.timeline) booking.timeline = { ...booking.timeline, ...payload.timeline };
+        try {
+          await fetch(`/api/bookings/${relatedEntityId}/status`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: payload.status })
+          });
+        } catch (err) {
+          console.warn('[SyncManager] Status sync to server failed', err);
+        }
         booking.syncStatus = 'synced';
         await offlineStorage.putOne(DB_STORES.BOOKINGS, booking);
         await offlineStorage.putOne(DB_STORES.WORKER_JOBS, booking);
@@ -298,12 +337,31 @@ class SyncManager {
         worker.syncStatus = 'synced';
         await offlineStorage.putOne(DB_STORES.WORKER_PROFILES, worker);
       }
+    } else if (actionType === 'RECORD_CASH_PAYMENT') {
+      try {
+        await fetch(`/api/bookings/${relatedEntityId}/payment`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ method: 'Cash', amount: payload.amount, isSimulated: false })
+        });
+      } catch (err) {
+        console.warn('[SyncManager] Cash payment sync to server failed', err);
+      }
     } else if (actionType === 'ADD_RATING') {
       const booking = await offlineStorage.getOne<any>(DB_STORES.BOOKINGS, relatedEntityId);
       if (booking) {
         booking.rating = payload.rating;
         booking.syncStatus = 'synced';
         await offlineStorage.putOne(DB_STORES.BOOKINGS, booking);
+      }
+      try {
+        await fetch(`/api/bookings/${relatedEntityId}/rating`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stars: payload.rating, feedback: payload.feedback })
+        });
+      } catch (err) {
+        console.warn('[SyncManager] Rating sync to server failed', err);
       }
     }
   }

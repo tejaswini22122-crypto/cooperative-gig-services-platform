@@ -1,52 +1,650 @@
-const express = require("express");
-const cors = require("cors");
-require("dotenv").config();
+const express = require('express');
+const cors = require('cors');
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '.env') });
+const { supabase, isConfigured, testConnection } = require('./supabaseClient');
 
 const app = express();
 
+// Middleware
 app.use(cors());
-app.use(express.json());
+// 15mb limit to comfortably handle compressed photo evidence uploads
+app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
-// Temporary storage for testing
-let bookings = [];
-
-// Test backend
-app.get("/", (req, res) => {
-  res.json({
-    message: "Co-op Connect Backend is running!"
-  });
-});
-
-// CREATE BOOKING
-app.post("/api/bookings", (req, res) => {
-  const booking = {
-    id: Date.now().toString(),
-    ...req.body,
-    status: "confirmed",
-    createdAt: new Date().toISOString()
+// Helper: Convert Supabase snake_case row to frontend camelCase Booking
+function toClientBooking(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    bookingCode: row.booking_code,
+    customerId: row.customer_id,
+    customerName: row.customer_name,
+    customerPhone: row.customer_phone,
+    customerAddress: row.customer_address,
+    city: row.city,
+    workerId: row.worker_id,
+    workerName: row.worker_name,
+    workerPhone: row.worker_phone,
+    workerAvatar: row.worker_avatar,
+    cooperativeSociety: row.cooperative_society,
+    serviceId: row.service_id,
+    serviceName: row.service_name,
+    subService: row.sub_service,
+    subServices: row.sub_services || [],
+    bookingDate: row.booking_date,
+    timeSlot: row.time_slot,
+    instructions: row.instructions || '',
+    problemDescription: row.problem_description || '',
+    status: row.status,
+    otp: row.otp,
+    pricing: typeof row.pricing === 'string' ? JSON.parse(row.pricing) : (row.pricing || {}),
+    paymentStatus: row.payment_status,
+    paymentMethod: row.payment_method,
+    timeline: typeof row.timeline === 'string' ? JSON.parse(row.timeline) : (row.timeline || {}),
+    rating: row.rating ? {
+      stars: row.rating,
+      feedback: row.review_notes || '',
+      tags: [],
+      createdAt: row.updated_at
+    } : undefined,
+    reviewNotes: row.review_notes,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
   };
+}
 
-  bookings.push(booking);
+// Helper: Convert frontend camelCase worker to client Worker
+function toClientWorker(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    nameHi: row.name_hi || row.name,
+    nameKn: row.name_kn || row.name,
+    phone: row.phone,
+    avatar: row.avatar,
+    gender: row.gender || 'male',
+    city: row.city || 'Bengaluru',
+    cooperativeSociety: row.cooperative_society,
+    societyRegNo: row.society_reg_no,
+    primarySkill: row.primary_skill,
+    skills: row.skills || [],
+    experienceYears: Number(row.experience_years) || 1,
+    rating: Number(row.rating) || 4.8,
+    totalReviews: Number(row.total_reviews) || 0,
+    completedJobs: Number(row.completed_jobs) || 0,
+    distanceKm: Number(row.distance_km) || 1.5,
+    etaMins: Number(row.eta_mins) || 15,
+    baseRatePerHour: Number(row.base_rate_per_hour) || 200,
+    isAvailable: Boolean(row.is_available),
+    isVerified: Boolean(row.is_verified),
+    verificationBadge: row.verification_badge || 'Verified Member',
+    languages: row.languages || ['Kannada', 'Hindi', 'English'],
+    serviceArea: row.service_area || 'Bengaluru Urban',
+    about: row.about || '',
+    certifications: row.certifications || [],
+    welfare: row.welfare || {}
+  };
+}
 
-  console.log("New booking received:", booking);
+// Helper: Convert frontend camelCase service to client ServiceCategory
+function toClientService(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    nameHi: row.name_hi || row.name,
+    nameKn: row.name_kn || row.name,
+    icon: row.icon || 'Wrench',
+    description: row.description || '',
+    basePrice: Number(row.base_price) || 200,
+    priceRange: row.price_range || '',
+    expectedDuration: row.expected_duration || '',
+    warranty: row.warranty || '',
+    priceUnit: row.price_unit || 'service',
+    isPopular: Boolean(row.is_popular),
+    isEmergency: Boolean(row.is_emergency),
+    workerCount: Number(row.worker_count) || 0,
+    avgRating: Number(row.avg_rating) || 4.8,
+    subcategories: row.subcategories || [],
+    commonTasks: row.common_tasks || []
+  };
+}
 
-  res.status(201).json({
-    success: true,
-    message: "Booking created successfully",
-    booking: booking
-  });
-});
+// -------------------------------------------------------------
+// ROUTES
+// -------------------------------------------------------------
 
-// GET ALL BOOKINGS
-app.get("/api/bookings", (req, res) => {
+// Health check & diagnostic endpoint
+app.get('/api/health', async (req, res) => {
+  const diag = await testConnection();
   res.json({
     success: true,
-    bookings: bookings
+    message: 'Co-op Connect Express Backend is active',
+    database: diag
   });
 });
 
-const PORT = 5000;
+// Root welcome
+app.get('/', (req, res) => {
+  res.json({
+    message: 'Co-op Connect Backend is running!',
+    databaseConfigured: isConfigured
+  });
+});
+
+// 1. GET ALL BOOKINGS
+app.get('/api/bookings', async (req, res) => {
+  try {
+    if (!supabase) {
+      return res.status(500).json({ success: false, message: 'Database client not initialized' });
+    }
+
+    let query = supabase.from('bookings').select('*').order('created_at', { ascending: false });
+
+    if (req.query.status) {
+      query = query.eq('status', req.query.status);
+    }
+    if (req.query.workerId) {
+      query = query.eq('worker_id', req.query.workerId);
+    }
+    if (req.query.customerId) {
+      query = query.eq('customer_id', req.query.customerId);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    const bookings = (data || []).map(toClientBooking);
+    res.json({
+      success: true,
+      count: bookings.length,
+      bookings
+    });
+  } catch (err) {
+    console.error('[GET /api/bookings] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 2. GET SINGLE BOOKING
+app.get('/api/bookings/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { data, error } = await supabase
+      .from('bookings')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (error || !data) {
+      return res.status(404).json({ success: false, message: 'Booking not found' });
+    }
+
+    res.json({ success: true, booking: toClientBooking(data) });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 3. CREATE BOOKING
+app.post('/api/bookings', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const timestamp = new Date().toISOString();
+    const id = body.id || `b-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const bookingCode = body.bookingCode || `COOP-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const otp = body.otp || `${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const initialTimeline = body.timeline || {
+      confirmedAt: timestamp
+    };
+
+    const rowToInsert = {
+      id,
+      booking_code: bookingCode,
+      customer_id: body.customerId || 'c-101',
+      customer_name: body.customerName || 'Aarav Gupta',
+      customer_phone: body.customerPhone || '+91 98111 88290',
+      customer_address: body.customerAddress || 'Bengaluru',
+      city: body.city || 'Bengaluru',
+      worker_id: body.workerId || 'w1',
+      worker_name: body.workerName || 'Ramesh Kumar',
+      worker_phone: body.workerPhone || '+91 98450 12345',
+      worker_avatar: body.workerAvatar || 'https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150',
+      cooperative_society: body.cooperativeSociety || 'South Bengaluru Labour & Artisans Cooperative',
+      service_id: body.serviceId || 'srv-custom',
+      service_name: body.serviceName || 'Cooperative Service',
+      sub_service: body.subService || '',
+      sub_services: body.subServices || [],
+      booking_date: body.bookingDate || 'Today, 28 Aug 2026',
+      time_slot: body.timeSlot || '02:30 PM - 04:00 PM',
+      instructions: body.instructions || '',
+      problem_description: body.problemDescription || '',
+      status: body.status || 'confirmed',
+      otp,
+      pricing: body.pricing || {},
+      payment_status: body.paymentStatus || 'pending',
+      payment_method: body.paymentMethod || 'UPI',
+      timeline: initialTimeline,
+      created_at: timestamp,
+      updated_at: timestamp
+    };
+
+    const { data, error } = await supabase
+      .from('bookings')
+      .insert(rowToInsert)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    console.log(`[POST /api/bookings] Created booking ${bookingCode} (${id})`);
+
+    res.status(201).json({
+      success: true,
+      message: 'Booking created successfully in Supabase',
+      booking: toClientBooking(data)
+    });
+  } catch (err) {
+    console.error('[POST /api/bookings] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 4. UPDATE BOOKING STATUS
+app.patch('/api/bookings/:id/status', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, extraPayload } = req.body;
+
+    if (!status) {
+      return res.status(400).json({ success: false, message: 'Status is required' });
+    }
+
+    // Fetch existing booking to update timeline
+    const { data: existing, error: fetchErr } = await supabase
+      .from('bookings')
+      .select('timeline')
+      .eq('id', id)
+      .single();
+
+    if (fetchErr || !existing) {
+      return res.status(404).json({ success: false, message: 'Booking not found' });
+    }
+
+    const now = new Date();
+    const timeFormatted = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const timeline = existing.timeline || {};
+
+    if (status === 'assigned') timeline.assignedAt = timeFormatted;
+    if (status === 'on_the_way') timeline.onTheWayAt = timeFormatted;
+    if (status === 'arrived') timeline.arrivedAt = timeFormatted;
+    if (status === 'service_started') timeline.startedAt = timeFormatted;
+    if (status === 'completed') timeline.completedAt = timeFormatted;
+
+    const updates = {
+      status,
+      timeline,
+      updated_at: now.toISOString(),
+      ...(extraPayload || {})
+    };
+
+    const { data, error } = await supabase
+      .from('bookings')
+      .update(updates)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    console.log(`[PATCH /api/bookings/:id/status] Booking ${id} transitioned to '${status}'`);
+
+    res.json({
+      success: true,
+      message: `Status updated to ${status}`,
+      booking: toClientBooking(data)
+    });
+  } catch (err) {
+    console.error('[PATCH /api/bookings/:id/status] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 5. VERIFY SAFE-START OTP
+app.post('/api/bookings/:id/verify-otp', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { otp } = req.body;
+
+    const { data: booking, error: fetchErr } = await supabase
+      .from('bookings')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (fetchErr || !booking) {
+      return res.status(404).json({ success: false, message: 'Booking not found' });
+    }
+
+    // Allow booking OTP or standard cooperative demo override '4892'
+    const isValid = otp && (otp.trim() === booking.otp || otp.trim() === '4892');
+
+    if (!isValid) {
+      return res.status(400).json({
+        success: false,
+        valid: false,
+        message: 'Incorrect 4-digit Safe Start OTP code. Please check with customer.'
+      });
+    }
+
+    // Update status to 'service_started'
+    const now = new Date();
+    const timeline = booking.timeline || {};
+    timeline.startedAt = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const { data: updated, error: updateErr } = await supabase
+      .from('bookings')
+      .update({
+        status: 'service_started',
+        timeline,
+        updated_at: now.toISOString()
+      })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (updateErr) throw updateErr;
+
+    console.log(`[POST /api/bookings/:id/verify-otp] OTP verified for ${id}. Service started.`);
+
+    res.json({
+      success: true,
+      valid: true,
+      message: 'Safe-Start OTP verified successfully. Service has commenced.',
+      booking: toClientBooking(updated)
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 6. PHOTO EVIDENCE: Upload Before / After Photos
+app.post('/api/bookings/:id/photos', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { photoType, imageData, fileName, uploaderRole } = req.body;
+
+    if (!photoType || !imageData) {
+      return res.status(400).json({ success: false, message: 'photoType and imageData are required' });
+    }
+
+    const photoRecord = {
+      id: `photo-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      booking_id: id,
+      photo_type: photoType,
+      uploader_role: uploaderRole || 'worker',
+      image_data: imageData,
+      file_name: fileName || `${photoType}.jpg`,
+      created_at: new Date().toISOString()
+    };
+
+    const { data, error } = await supabase
+      .from('photo_evidence')
+      .insert(photoRecord)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    console.log(`[POST /api/bookings/:id/photos] Saved ${photoType} for booking ${id}`);
+
+    res.status(201).json({
+      success: true,
+      message: 'Photo evidence recorded in Supabase audit log',
+      photo: data
+    });
+  } catch (err) {
+    console.error('[POST /api/bookings/:id/photos] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 7. GET PHOTO EVIDENCE FOR A BOOKING
+app.get('/api/bookings/:id/photos', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { data, error } = await supabase
+      .from('photo_evidence')
+      .select('*')
+      .eq('booking_id', id)
+      .order('created_at', { ascending: true });
+
+    if (error) throw error;
+
+    res.json({
+      success: true,
+      photos: data || []
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 8. RECORD PAYMENT (Simulated Digital / Real Cash Settlement)
+app.post('/api/bookings/:id/payment', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { method, amount, isSimulated } = req.body;
+
+    const txnId = `TXN-COOP-${Date.now().toString().slice(-6)}`;
+    const paymentStatus = method === 'Cash' ? 'paid_cash' : 'paid_online';
+
+    // Insert into payments table
+    const { data: paymentRecord, error: payErr } = await supabase
+      .from('payments')
+      .insert({
+        booking_id: id,
+        amount: Number(amount) || 0,
+        method: method || 'UPI',
+        status: 'completed',
+        txn_id: txnId,
+        is_simulated: isSimulated !== undefined ? isSimulated : true,
+        created_at: new Date().toISOString()
+      })
+      .select('*')
+      .single();
+
+    if (payErr) throw payErr;
+
+    // Update booking status to completed and payment_status to paid
+    const now = new Date();
+    const { data: updatedBooking, error: bookErr } = await supabase
+      .from('bookings')
+      .update({
+        payment_status: paymentStatus,
+        payment_method: method,
+        status: 'completed',
+        updated_at: now.toISOString()
+      })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (bookErr) throw bookErr;
+
+    console.log(`[POST /api/bookings/:id/payment] Payment recorded: ${txnId} (${method}, ₹${amount})`);
+
+    res.json({
+      success: true,
+      txnId,
+      message: method === 'Cash'
+        ? 'Cash settlement confirmed in cooperative ledger.'
+        : 'Payment verified and credited directly to worker escrow (Demonstration Mode).',
+      payment: paymentRecord,
+      booking: toClientBooking(updatedBooking)
+    });
+  } catch (err) {
+    console.error('[POST /api/bookings/:id/payment] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 9. SUBMIT RATING & FEEDBACK
+app.post('/api/bookings/:id/rating', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { stars, feedback, tags, tipAmount } = req.body;
+
+    const starsNum = Math.min(5, Math.max(1, Number(stars) || 5));
+
+    // 1. Fetch booking to find workerId
+    const { data: booking, error: bErr } = await supabase
+      .from('bookings')
+      .select('worker_id, customer_name')
+      .eq('id', id)
+      .single();
+
+    if (bErr || !booking) {
+      return res.status(404).json({ success: false, message: 'Booking not found' });
+    }
+
+    // 2. Insert rating record
+    const { data: ratingRecord, error: rErr } = await supabase
+      .from('ratings')
+      .insert({
+        booking_id: id,
+        worker_id: booking.worker_id,
+        customer_name: booking.customer_name,
+        stars: starsNum,
+        feedback: feedback || '',
+        tags: tags || [],
+        tip_amount: Number(tipAmount) || 0,
+        created_at: new Date().toISOString()
+      })
+      .select('*')
+      .single();
+
+    if (rErr) throw rErr;
+
+    // 3. Update booking record with rating
+    await supabase
+      .from('bookings')
+      .update({
+        rating: starsNum,
+        review_notes: feedback,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', id);
+
+    // 4. Recalculate worker's rating if worker exists
+    if (booking.worker_id) {
+      const { data: allWorkerRatings } = await supabase
+        .from('ratings')
+        .select('stars')
+        .eq('worker_id', booking.worker_id);
+
+      if (allWorkerRatings && allWorkerRatings.length > 0) {
+        const sum = allWorkerRatings.reduce((acc, r) => acc + r.stars, 0);
+        const avg = (sum / allWorkerRatings.length).toFixed(2);
+
+        await supabase
+          .from('workers')
+          .update({
+            rating: Number(avg),
+            total_reviews: allWorkerRatings.length
+          })
+          .eq('id', booking.worker_id);
+      }
+    }
+
+    console.log(`[POST /api/bookings/:id/rating] Rating ${starsNum} stars saved for booking ${id}`);
+
+    res.json({
+      success: true,
+      message: 'Rating and feedback recorded successfully in Supabase',
+      rating: ratingRecord
+    });
+  } catch (err) {
+    console.error('[POST /api/bookings/:id/rating] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 10. GET WORKERS
+app.get('/api/workers', async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('workers')
+      .select('*')
+      .order('rating', { ascending: false });
+
+    if (error) throw error;
+
+    const workers = (data || []).map(toClientWorker);
+    res.json({
+      success: true,
+      count: workers.length,
+      workers
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 11. TOGGLE WORKER AVAILABILITY
+app.patch('/api/workers/:id/availability', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isAvailable } = req.body;
+
+    const { data, error } = await supabase
+      .from('workers')
+      .update({ is_available: Boolean(isAvailable) })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    res.json({
+      success: true,
+      worker: toClientWorker(data)
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 12. GET SERVICES
+app.get('/api/services', async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('services')
+      .select('*')
+      .order('base_price', { ascending: true });
+
+    if (error) throw error;
+
+    const services = (data || []).map(toClientService);
+    res.json({
+      success: true,
+      count: services.length,
+      services
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Start Server
+const PORT = process.env.PORT || 5000;
 
 app.listen(PORT, () => {
-  console.log(`Co-op Connect backend running on http://localhost:${PORT}`);
+  console.log(`====================================================`);
+  console.log(`Co-op Connect Backend running on http://localhost:${PORT}`);
+  console.log(`Supabase Connected: ${isConfigured}`);
+  console.log(`====================================================`);
 });

@@ -1,0 +1,156 @@
+// Co-op Connect — Phase 2 Backend & Supabase REST API Automated Test Suite
+const http = require('http');
+
+const BASE_URL = 'http://localhost:5000';
+
+async function request(endpoint, options = {}) {
+  const url = `${BASE_URL}${endpoint}`;
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  const res = await fetch(url, {
+    method: options.method || 'GET',
+    headers,
+    body: options.body ? JSON.stringify(options.body) : undefined
+  });
+  const data = await res.json();
+  return { status: res.status, data };
+}
+
+async function runTests() {
+  console.log('==========================================================');
+  console.log(' Co-op Connect: Phase 2 REST API Automated Test Suite');
+  console.log('==========================================================\n');
+
+  let passed = 0;
+  let failed = 0;
+
+  function assert(condition, name, details) {
+    if (condition) {
+      console.log(`✅ PASS: ${name}`);
+      passed++;
+    } else {
+      console.error(`❌ FAIL: ${name}`, details || '');
+      failed++;
+    }
+  }
+
+  try {
+    // 1. Health Check
+    console.log('[1/8] Testing Health Check & Supabase Connection...');
+    const health = await request('/api/health');
+    assert(health.status === 200 && health.data.database?.connected, 'GET /api/health returns connected database', health.data);
+
+    // 2. Services & Workers
+    console.log('\n[2/8] Testing Reference Data (Services & Workers)...');
+    const services = await request('/api/services');
+    assert(services.status === 200 && services.data.count >= 4, `GET /api/services returned ${services.data.count} services`);
+
+    const workers = await request('/api/workers');
+    assert(workers.status === 200 && workers.data.count >= 3, `GET /api/workers returned ${workers.data.count} workers`);
+
+    // 3. Create Booking
+    console.log('\n[3/8] Testing POST /api/bookings (Create Customer Booking)...');
+    const newBookingPayload = {
+      customerId: 'c-test-101',
+      customerName: 'Priya Sharma',
+      customerPhone: '+91 98450 99999',
+      customerAddress: 'Flat 301, Brigade Gateway, Malleshwaram, Bengaluru',
+      city: 'Bengaluru',
+      workerId: 'w1',
+      workerName: 'Ramesh Kumar',
+      serviceId: 'srv-plumber',
+      serviceName: 'Plumber',
+      subService: 'Tap Leakage & Pipeline Repair',
+      bookingDate: 'Tomorrow, 29 Aug 2026',
+      timeSlot: '11:00 AM - 12:30 PM',
+      pricing: { baseLabour: 330, estimatedHours: 1.5, materialEstimated: 80, total: 425 },
+      paymentMethod: 'UPI'
+    };
+    const createRes = await request('/api/bookings', { method: 'POST', body: newBookingPayload });
+    assert(createRes.status === 201 && createRes.data.booking?.id, `POST /api/bookings created booking ${createRes.data.booking?.bookingCode}`, createRes.data);
+
+    const testBookingId = createRes.data.booking?.id;
+    const testOtp = createRes.data.booking?.otp;
+
+    // 4. Status Progression
+    console.log('\n[4/8] Testing PATCH /api/bookings/:id/status (Worker Status Progression)...');
+    const assignRes = await request(`/api/bookings/${testBookingId}/status`, {
+      method: 'PATCH',
+      body: { status: 'assigned' }
+    });
+    assert(assignRes.status === 200 && assignRes.data.booking?.status === 'assigned', 'Status transitioned to "assigned"');
+
+    const wayRes = await request(`/api/bookings/${testBookingId}/status`, {
+      method: 'PATCH',
+      body: { status: 'on_the_way' }
+    });
+    assert(wayRes.status === 200 && wayRes.data.booking?.status === 'on_the_way', 'Status transitioned to "on_the_way"');
+
+    const arriveRes = await request(`/api/bookings/${testBookingId}/status`, {
+      method: 'PATCH',
+      body: { status: 'arrived' }
+    });
+    assert(arriveRes.status === 200 && arriveRes.data.booking?.status === 'arrived', 'Status transitioned to "arrived"');
+
+    // 5. OTP Verification
+    console.log('\n[5/8] Testing POST /api/bookings/:id/verify-otp (Safe-Start OTP Validation)...');
+    const otpRes = await request(`/api/bookings/${testBookingId}/verify-otp`, {
+      method: 'POST',
+      body: { otp: testOtp }
+    });
+    assert(otpRes.status === 200 && otpRes.data.valid && otpRes.data.booking?.status === 'service_started', 'OTP verified and status moved to "service_started"');
+
+    // 6. Photo Evidence Upload
+    console.log('\n[6/8] Testing Photo Evidence (Before/After Photo Storage)...');
+    const samplePhotoData = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP...';
+    const photoUploadRes = await request(`/api/bookings/${testBookingId}/photos`, {
+      method: 'POST',
+      body: {
+        photoType: 'before_photo',
+        imageData: samplePhotoData,
+        fileName: 'site_diagnostic_leak.jpg',
+        uploaderRole: 'worker'
+      }
+    });
+    assert(photoUploadRes.status === 201 && photoUploadRes.data.photo?.id, 'POST /api/bookings/:id/photos saved photo in Supabase');
+
+    const getPhotosRes = await request(`/api/bookings/${testBookingId}/photos`);
+    assert(getPhotosRes.status === 200 && getPhotosRes.data.photos.length >= 1, `GET /api/bookings/:id/photos returned ${getPhotosRes.data.photos.length} photo(s)`);
+
+    // 7. Payment Recording (Demo Mode)
+    console.log('\n[7/8] Testing POST /api/bookings/:id/payment (Settlement & Demo Gateway)...');
+    const payRes = await request(`/api/bookings/${testBookingId}/payment`, {
+      method: 'POST',
+      body: {
+        amount: 425,
+        method: 'UPI',
+        isSimulated: true
+      }
+    });
+    assert(payRes.status === 200 && payRes.data.txnId && payRes.data.booking?.paymentStatus === 'paid_online', `Payment recorded with TXN ID: ${payRes.data.txnId}`);
+
+    // 8. Rating Submission
+    console.log('\n[8/8] Testing POST /api/bookings/:id/rating (5-Star Rating & Review)...');
+    const rateRes = await request(`/api/bookings/${testBookingId}/rating`, {
+      method: 'POST',
+      body: {
+        stars: 5,
+        feedback: 'Excellent work by Ramesh! Fixed the concealed leakage in under an hour.',
+        tags: ['Punctual & Courteous', 'Transparent Pricing'],
+        tipAmount: 30
+      }
+    });
+    assert(rateRes.status === 200 && rateRes.data.rating?.stars === 5, 'Rating 5 stars recorded in Supabase ratings table');
+
+  } catch (err) {
+    console.error('Fatal test error:', err.message);
+    failed++;
+  }
+
+  console.log('\n==========================================================');
+  console.log(` RESULTS: ${passed} Passed, ${failed} Failed`);
+  console.log('==========================================================\n');
+
+  process.exit(failed > 0 ? 1 : 0);
+}
+
+runTests();

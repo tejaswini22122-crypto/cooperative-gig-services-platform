@@ -1,0 +1,364 @@
+-- =========================================================================
+-- Co-op Connect — Cooperative Gig Services Platform
+-- Supabase Database Schema & Initial Seed Data
+-- =========================================================================
+
+-- 1. DROP EXISTING TABLES (IF RE-RUNNING)
+DROP TABLE IF EXISTS photo_evidence CASCADE;
+DROP TABLE IF EXISTS payments CASCADE;
+DROP TABLE IF EXISTS ratings CASCADE;
+DROP TABLE IF EXISTS bookings CASCADE;
+DROP TABLE IF EXISTS workers CASCADE;
+DROP TABLE IF EXISTS services CASCADE;
+
+-- 2. SERVICES TABLE
+CREATE TABLE services (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  name_hi TEXT,
+  name_kn TEXT,
+  icon TEXT,
+  description TEXT,
+  base_price NUMERIC NOT NULL,
+  price_range TEXT,
+  expected_duration TEXT,
+  warranty TEXT,
+  price_unit TEXT DEFAULT 'service',
+  is_popular BOOLEAN DEFAULT false,
+  is_emergency BOOLEAN DEFAULT false,
+  worker_count INTEGER DEFAULT 0,
+  avg_rating NUMERIC DEFAULT 4.85,
+  subcategories JSONB DEFAULT '[]'::jsonb,
+  common_tasks JSONB DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 3. WORKERS TABLE
+CREATE TABLE workers (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  name_hi TEXT,
+  name_kn TEXT,
+  phone TEXT NOT NULL,
+  avatar TEXT,
+  gender TEXT DEFAULT 'male',
+  city TEXT DEFAULT 'Bengaluru',
+  cooperative_society TEXT NOT NULL,
+  society_reg_no TEXT,
+  primary_skill TEXT NOT NULL,
+  skills JSONB DEFAULT '[]'::jsonb,
+  experience_years INTEGER DEFAULT 5,
+  rating NUMERIC DEFAULT 4.88,
+  total_reviews INTEGER DEFAULT 0,
+  completed_jobs INTEGER DEFAULT 0,
+  distance_km NUMERIC DEFAULT 1.5,
+  eta_mins INTEGER DEFAULT 15,
+  base_rate_per_hour NUMERIC NOT NULL,
+  is_available BOOLEAN DEFAULT true,
+  is_verified BOOLEAN DEFAULT true,
+  verification_badge TEXT DEFAULT 'Verified Member',
+  languages JSONB DEFAULT '["Kannada", "Hindi", "English"]'::jsonb,
+  service_area TEXT,
+  about TEXT,
+  certifications JSONB DEFAULT '[]'::jsonb,
+  welfare JSONB DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 4. BOOKINGS TABLE
+CREATE TABLE bookings (
+  id TEXT PRIMARY KEY,
+  booking_code TEXT NOT NULL UNIQUE,
+  customer_id TEXT DEFAULT 'c-101',
+  customer_name TEXT NOT NULL,
+  customer_phone TEXT NOT NULL,
+  customer_address TEXT NOT NULL,
+  city TEXT DEFAULT 'Bengaluru',
+  worker_id TEXT,
+  worker_name TEXT,
+  worker_phone TEXT,
+  worker_avatar TEXT,
+  cooperative_society TEXT,
+  service_id TEXT,
+  service_name TEXT NOT NULL,
+  sub_service TEXT,
+  sub_services JSONB DEFAULT '[]'::jsonb,
+  booking_date TEXT NOT NULL,
+  time_slot TEXT NOT NULL,
+  instructions TEXT,
+  problem_description TEXT,
+  status TEXT DEFAULT 'confirmed',
+  otp TEXT DEFAULT '4892',
+  pricing JSONB NOT NULL,
+  payment_status TEXT DEFAULT 'pending',
+  payment_method TEXT DEFAULT 'UPI',
+  timeline JSONB DEFAULT '{}'::jsonb,
+  rating NUMERIC,
+  review_notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 5. RATINGS TABLE
+CREATE TABLE ratings (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  booking_id TEXT REFERENCES bookings(id) ON DELETE CASCADE,
+  worker_id TEXT,
+  customer_name TEXT,
+  stars INTEGER NOT NULL CHECK (stars >= 1 AND stars <= 5),
+  feedback TEXT,
+  tags JSONB DEFAULT '[]'::jsonb,
+  tip_amount NUMERIC DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 6. PAYMENTS TABLE (Demonstration / Recorded Payments)
+CREATE TABLE payments (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  booking_id TEXT REFERENCES bookings(id) ON DELETE CASCADE,
+  amount NUMERIC NOT NULL,
+  method TEXT NOT NULL,
+  status TEXT DEFAULT 'completed',
+  txn_id TEXT NOT NULL,
+  is_simulated BOOLEAN DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 7. PHOTO EVIDENCE TABLE
+CREATE TABLE photo_evidence (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  booking_id TEXT REFERENCES bookings(id) ON DELETE CASCADE,
+  photo_type TEXT NOT NULL, -- 'before_photo' or 'after_photo'
+  uploader_role TEXT DEFAULT 'worker',
+  image_data TEXT NOT NULL, -- Base64 data URL
+  file_name TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- =========================================================================
+-- ROW LEVEL SECURITY (RLS) POLICIES
+-- Permissive policies for hackathon backend integration
+-- =========================================================================
+
+ALTER TABLE services ENABLE ROW LEVEL SECURITY;
+ALTER TABLE workers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ratings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE photo_evidence ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "services_all" ON services FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "workers_all" ON workers FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "bookings_all" ON bookings FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "ratings_all" ON ratings FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "payments_all" ON payments FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "photo_evidence_all" ON photo_evidence FOR ALL USING (true) WITH CHECK (true);
+
+-- =========================================================================
+-- SEED DATA: Realistic Indian Cooperative Services & Workers
+-- =========================================================================
+
+-- SEED SERVICES
+INSERT INTO services (id, name, name_hi, name_kn, icon, description, base_price, price_range, expected_duration, warranty, price_unit, is_popular, is_emergency, worker_count, avg_rating, subcategories, common_tasks)
+VALUES
+(
+  'srv-electrician',
+  'Electrician',
+  'बिजली मिस्त्री (इलेक्ट्रीशियन)',
+  'ಎಲೆಕ್ಟ್ರಿಷಿಯನ್ (ವಿದ್ಯುತ್ ಕೆಲಸಗಾರ)',
+  'Zap',
+  'Certified electrical repairs, circuit troubleshooting, DB board wiring, and appliance connections.',
+  250,
+  '₹250 - ₹550',
+  '45 - 90 mins',
+  '30 Days Cooperative Workmanship Warranty',
+  'service',
+  true,
+  true,
+  38,
+  4.88,
+  '["Switch & Socket Repair", "MCB / Fuse Tripping Fix", "Fan & Chandelier Installation", "Full House Rewiring", "Short Circuit Diagnosis"]'::jsonb,
+  '["Check short circuit with multimeter", "Replace faulty MCB/Switch", "Load balance phase connections", "Earthing safety verification"]'::jsonb
+),
+(
+  'srv-plumber',
+  'Plumber',
+  'नलसाज (प्लंबर)',
+  'ಪ್ಲಂಬರ್ (ಕೊಳವೆ ಕೆಲಸಗಾರ)',
+  'Wrench',
+  'Expert pipe leakage repairs, bathroom fixture fittings, water tank cleaning, and sanitary drainage.',
+  220,
+  '₹220 - ₹600',
+  '40 - 80 mins',
+  '30 Days Cooperative Workmanship Warranty',
+  'visit',
+  true,
+  true,
+  42,
+  4.91,
+  '["Concealed Leakage Detection", "Tap & Mixer Replacement", "Toilet Flush Cistern Repair", "Overhead Tank Cleaning", "Drainage Unclogging"]'::jsonb,
+  '["Replace washer or cartridge", "Pressure test concealed line", "Clear stubborn trap blockage", "Install water purifier inlet line"]'::jsonb
+),
+(
+  'srv-carpenter',
+  'Carpenter',
+  'बढ़ई (कारपेंटर)',
+  'ಬಡಗಿ (ಮರಗೆಲಸದ ಕುಶಲಕರ್ಮಿ)',
+  'Hammer',
+  'Furniture repair, custom woodwork, door locks, modular kitchen hinges, and bespoke carpentry.',
+  280,
+  '₹280 - ₹750',
+  '60 - 120 mins',
+  '45 Days Cooperative Workmanship Warranty',
+  'task',
+  true,
+  false,
+  29,
+  4.82,
+  '["Door & Lock Repair", "Furniture Assembly / Polish", "Sliding Wardrobe Channel Alignment", "Modular Kitchen Repair", "Custom Shelving"]'::jsonb,
+  '["Fit Godrej/Yale deadbolt", "Re-align soft close hydraulic hinges", "Plane swollen wooden doors", "Plywood laminate edge-banding"]'::jsonb
+),
+(
+  'srv-cleaner',
+  'Deep Cleaner',
+  'गहन स्वच्छता (डीप क्लीनिंग)',
+  'ಆಳವಾದ ಸ್ವಚ್ಛತೆ (ಡೀಪ್ ಕ್ಲೀನಿಂಗ್)',
+  'Sparkles',
+  'Full home deep sanitization, kitchen de-greasing, bathroom scrubbing, and sofa shampooing.',
+  350,
+  '₹350 - ₹1200',
+  '90 - 180 mins',
+  'Quality Assurance Re-clean Guarantee',
+  'room',
+  true,
+  false,
+  51,
+  4.93,
+  '["Bathroom Acid-Free Deep Scrub", "Kitchen Chimney & Tile De-greasing", "Sofa & Mattress Vacuum Shampoo", "Full Apartment Move-in Clean"]'::jsonb,
+  '["High-pressure steam sanitization", "Eco-friendly tile descaling", "Fabric injection-extraction cleaning"]'::jsonb
+);
+
+-- SEED WORKERS
+INSERT INTO workers (id, name, name_hi, name_kn, phone, avatar, gender, city, cooperative_society, society_reg_no, primary_skill, skills, experience_years, rating, total_reviews, completed_jobs, distance_km, eta_mins, base_rate_per_hour, is_available, is_verified, verification_badge, languages, service_area, about, certifications, welfare)
+VALUES
+(
+  'w1',
+  'Ramesh Kumar',
+  'रमेश कुमार',
+  'ರಮೇಶ್ ಕುಮಾರ್',
+  '+91 98450 12345',
+  'https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150',
+  'male',
+  'Bengaluru',
+  'South Bengaluru Labour & Artisans Cooperative',
+  'KA/BLR/COOP/2021/4891',
+  'Plumber',
+  '["Concealed Leakage Detection", "Tap & Mixer Replacement", "Toilet Flush Cistern Repair", "Pressure Pump Installation"]'::jsonb,
+  8,
+  4.92,
+  248,
+  312,
+  1.4,
+  15,
+  220,
+  true,
+  true,
+  'Cooperative Master',
+  '["Kannada", "Hindi", "English", "Telugu"]'::jsonb,
+  'Jayanagar, JP Nagar, BTM Layout & Banashankari',
+  'Senior Master Plumber with over 8 years experience in sanitary plumbing, CPVC welding, and leak detection.',
+  '[{"title": "Master Plumbing Craftsmanship", "issuer": "National Skill Development Corporation", "issueDate": "2021", "verified": true, "certificateNumber": "NSDC-MP-8921"}]'::jsonb,
+  '{"insuranceActive": true, "insuranceScheme": "Pradhan Mantri Suraksha Bima Yojana", "policyNumber": "PMSBY-KA-88910", "validTill": "31 May 2027", "cooperativeSociety": "South Bengaluru Labour & Artisans Cooperative", "membershipId": "SBLAC-2021-042", "welfareFundBalance": 4850, "accidentCoverage": "₹5,00,000", "pensionEnrolled": true, "childrenScholarshipEligible": true}'::jsonb
+),
+(
+  'w2',
+  'Suresh Patel',
+  'सुरेश पटेल',
+  'ಸುರೇಶ್ ಪಟೇಲ್',
+  '+91 98860 54321',
+  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
+  'male',
+  'Bengaluru',
+  'South Bengaluru Labour & Artisans Cooperative',
+  'KA/BLR/COOP/2021/4891',
+  'Electrician',
+  '["Switch & Socket Repair", "MCB / Fuse Tripping Fix", "Short Circuit Diagnosis", "Inverter Installation"]'::jsonb,
+  6,
+  4.87,
+  189,
+  230,
+  2.1,
+  20,
+  250,
+  true,
+  true,
+  'Certified Professional',
+  '["Kannada", "Hindi", "English"]'::jsonb,
+  'Koramangala, HSR Layout & Bellandur',
+  'Licensed wireman certified by Government Technical Board with 6 years experience in domestic and commercial electrical repairs.',
+  '[{"title": "Wireman License Grade 1", "issuer": "Karnataka Electrical Inspectorate", "issueDate": "2022", "verified": true, "certificateNumber": "KEI-WL-4421"}]'::jsonb,
+  '{"insuranceActive": true, "insuranceScheme": "Pradhan Mantri Suraksha Bima Yojana", "policyNumber": "PMSBY-KA-99120", "validTill": "31 May 2027", "cooperativeSociety": "South Bengaluru Labour & Artisans Cooperative", "membershipId": "SBLAC-2022-108", "welfareFundBalance": 3600, "accidentCoverage": "₹5,00,000", "pensionEnrolled": true, "childrenScholarshipEligible": false}'::jsonb
+),
+(
+  'w3',
+  'Anita Sharma',
+  'अनिता शर्मा',
+  'ಅನಿತಾ ಶರ್ಮಾ',
+  '+91 98765 43210',
+  'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150',
+  'female',
+  'Bengaluru',
+  'Mahila Shramik Sahakari Sangha Ltd.',
+  'KA/BLR/COOP/2020/3310',
+  'Deep Cleaner',
+  '["Bathroom Acid-Free Deep Scrub", "Kitchen Chimney & Tile De-greasing", "Sofa & Mattress Vacuum Shampoo"]'::jsonb,
+  5,
+  4.94,
+  310,
+  390,
+  1.8,
+  18,
+  350,
+  true,
+  true,
+  'Cooperative Master',
+  '["Hindi", "English", "Kannada"]'::jsonb,
+  'Indiranagar, Domlur & Ulsoor',
+  'Professional sanitation and hygiene specialist with green-cleaning chemical safety training.',
+  '[{"title": "Industrial Sanitation Specialist", "issuer": "Skill India Mission", "issueDate": "2023", "verified": true, "certificateNumber": "SIM-IS-7712"}]'::jsonb,
+  '{"insuranceActive": true, "insuranceScheme": "Comprehensive Cooperative Health Cover", "policyNumber": "CCHC-KA-3321", "validTill": "15 Dec 2026", "cooperativeSociety": "Mahila Shramik Sahakari Sangha Ltd.", "membershipId": "MSSS-2020-019", "welfareFundBalance": 6200, "accidentCoverage": "₹5,00,000", "pensionEnrolled": true, "childrenScholarshipEligible": true}'::jsonb
+);
+
+-- SEED SAMPLE BASELINE BOOKING
+INSERT INTO bookings (
+  id, booking_code, customer_id, customer_name, customer_phone, customer_address, city,
+  worker_id, worker_name, worker_phone, worker_avatar, cooperative_society,
+  service_id, service_name, sub_service, sub_services,
+  booking_date, time_slot, instructions, status, otp, pricing, payment_status, payment_method, timeline
+) VALUES (
+  'b-initial-101',
+  'COOP-2026-8902',
+  'c-101',
+  'Aarav Gupta',
+  '+91 98111 88290',
+  'Flat 402, Neelkanth Heights, Sector 12, Bengaluru 560034',
+  'Bengaluru',
+  'w1',
+  'Ramesh Kumar',
+  '+91 98450 12345',
+  'https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150',
+  'South Bengaluru Labour & Artisans Cooperative',
+  'srv-plumber',
+  'Plumber',
+  'Tap Leakage & Concealed Line Inspection',
+  '["Concealed Leakage Detection", "Tap & Mixer Replacement"]'::jsonb,
+  'Today, 28 Aug 2026',
+  '02:30 PM - 04:00 PM',
+  'Please check main bathroom mixer valve and slow drain.',
+  'confirmed',
+  '4892',
+  '{"baseLabour": 330, "estimatedHours": 1.5, "materialEstimated": 115, "cooperativeWelfareFund": 15, "platformGovtFee": 0, "gstTax": 0, "total": 460, "workerExpectedPayout": 445, "privateAppComparisonTotal": 720}'::jsonb,
+  'pending',
+  'UPI',
+  '{"confirmedAt": "28 Aug 2026, 01:15 PM"}'::jsonb
+);

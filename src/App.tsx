@@ -92,6 +92,14 @@ export default function App() {
   useEffect(() => {
     reloadBookings();
 
+    // Fetch initial workers and services from backend/Supabase with offline fallback
+    apiLayer.getWorkers().then((liveWorkers) => {
+      if (liveWorkers && liveWorkers.length > 0) setWorkers(liveWorkers);
+    });
+    apiLayer.getServices().then((liveServices) => {
+      if (liveServices && liveServices.length > 0) setServices(liveServices);
+    });
+
     const unsubQueue = syncManager.subscribeQueue((count) => {
       setPendingQueueCount(count);
       reloadBookings();
@@ -122,6 +130,25 @@ export default function App() {
       ...newBooking,
       id,
     } as Booking;
+
+    // If online, immediately persist to Express -> Supabase
+    if (!isOffline) {
+      try {
+        const res = await fetch('/api/bookings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(fullBookingWithId)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.booking) {
+            Object.assign(fullBookingWithId, data.booking);
+          }
+        }
+      } catch (err) {
+        console.warn('[App] Online booking submit failed, keeping local draft', err);
+      }
+    }
 
     // Save to IndexedDB via offline storage
     await offlineStorage.putOne(DB_STORES.BOOKINGS, {
@@ -197,6 +224,20 @@ export default function App() {
       console.warn('[App] handleCompletePayment called with empty bookingId');
       return;
     }
+
+    const currentB = bookings.find(b => b.id === bookingId);
+    const amount = currentB?.pricing?.total || 0;
+
+    try {
+      if (paymentMethod === 'Cash') {
+        await apiLayer.recordCashPayment(bookingId, amount);
+      } else {
+        await apiLayer.processOnlinePayment(bookingId, paymentMethod, amount);
+      }
+    } catch (err) {
+      console.warn('[App] Payment sync error:', err);
+    }
+
     setBookings((prev) =>
       prev.map((b) =>
         b.id === bookingId
@@ -227,7 +268,13 @@ export default function App() {
     if (!bookingId) {
       return;
     }
-    await apiLayer.addRating(bookingId, ratingData.stars, ratingData.feedback);
+    await apiLayer.addRating(
+      bookingId, 
+      ratingData.stars, 
+      ratingData.feedback, 
+      ratingData.tags || [], 
+      ratingData.tipAmount || 0
+    );
     setBookings((prev) =>
       prev.map((b) =>
         b.id === bookingId
