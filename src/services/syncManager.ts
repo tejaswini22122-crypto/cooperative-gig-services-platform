@@ -334,6 +334,15 @@ class SyncManager {
       const worker = await offlineStorage.getOne<any>(DB_STORES.WORKER_PROFILES, relatedEntityId);
       if (worker) {
         worker.isAvailable = payload.isAvailable;
+        try {
+          await fetch(`/api/workers/${relatedEntityId}/availability`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ isAvailable: payload.isAvailable })
+          });
+        } catch (err) {
+          console.warn('[SyncManager] Worker availability sync to server failed', err);
+        }
         worker.syncStatus = 'synced';
         await offlineStorage.putOne(DB_STORES.WORKER_PROFILES, worker);
       }

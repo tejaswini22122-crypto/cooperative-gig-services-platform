@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Worker, Booking, BookingStatus, LanguageCode } from '../../types';
 import { TRANSLATIONS, getTranslatedServiceName } from '../../data/translations';
 import { WorkerDashboard } from './WorkerDashboard';
@@ -13,7 +13,7 @@ import {
   TrendingUp, 
   HeartHandshake, 
   User, 
-  Clock,
+  Clock, 
 } from 'lucide-react';
 
 export type WorkerTab = 'dashboard' | 'active_job' | 'earnings' | 'welfare' | 'availability' | 'profile';
@@ -25,6 +25,7 @@ interface WorkerAppProps {
   onUpdateBookingStatus: (bookingId: string, status: BookingStatus) => void;
   onAcceptIncomingJob: (booking: Booking) => void;
   onRejectIncomingJob: (bookingId: string) => void;
+  onToggleAvailability?: (workerId: string, isAvailable: boolean) => void;
 }
 
 export const WorkerApp: React.FC<WorkerAppProps> = ({
@@ -34,10 +35,25 @@ export const WorkerApp: React.FC<WorkerAppProps> = ({
   onUpdateBookingStatus,
   onAcceptIncomingJob,
   onRejectIncomingJob,
+  onToggleAvailability,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
   const [currentTab, setCurrentTab] = useState<WorkerTab>('dashboard');
-  const [isOnline, setIsOnline] = useState<boolean>(true);
+  const [isOnline, setIsOnline] = useState<boolean>(worker.isAvailable ?? true);
+
+  useEffect(() => {
+    if (worker.isAvailable !== undefined) {
+      setIsOnline(worker.isAvailable);
+    }
+  }, [worker.isAvailable]);
+
+  const handleToggleOnline = () => {
+    const nextState = !isOnline;
+    setIsOnline(nextState);
+    if (onToggleAvailability) {
+      onToggleAvailability(worker.id, nextState);
+    }
+  };
   const [incomingRequest, setIncomingRequest] = useState<Booking | undefined>(
     bookings.find((b) => b.status === 'confirmed')
   );
@@ -95,7 +111,7 @@ export const WorkerApp: React.FC<WorkerAppProps> = ({
             pendingRequest={incomingRequest}
             isOnline={isOnline}
             currentLang={currentLang}
-            onToggleOnline={() => setIsOnline(!isOnline)}
+            onToggleOnline={handleToggleOnline}
             onViewJobDetails={handleViewJobDetails}
             onViewIncomingRequest={(req) => setIncomingRequest(req)}
             onNavigateToTab={(tab) => setCurrentTab(tab as WorkerTab)}
@@ -133,7 +149,7 @@ export const WorkerApp: React.FC<WorkerAppProps> = ({
             worker={worker}
             isOnline={isOnline}
             currentLang={currentLang}
-            onToggleOnline={() => setIsOnline(!isOnline)}
+            onToggleOnline={handleToggleOnline}
             onBack={() => setCurrentTab('dashboard')}
           />
         )}

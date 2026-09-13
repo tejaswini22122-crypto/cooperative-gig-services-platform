@@ -312,6 +312,20 @@ export default function App() {
     }
   };
 
+  const handleToggleWorkerAvailability = async (workerId: string, isAvailable: boolean) => {
+    try {
+      await apiLayer.updateWorkerAvailability(workerId, isAvailable);
+      setWorkers((prev) =>
+        prev.map((w) => (w.id === workerId ? { ...w, isAvailable } : w))
+      );
+    } catch (err) {
+      console.warn('[App] Error toggling worker availability:', err);
+      setWorkers((prev) =>
+        prev.map((w) => (w.id === workerId ? { ...w, isAvailable } : w))
+      );
+    }
+  };
+
   const handleAcceptIncomingJob = async (acceptedBooking: Booking) => {
     await handleUpdateBookingStatus(acceptedBooking.id, 'assigned');
   };
@@ -367,6 +381,7 @@ export default function App() {
               onUpdateBookingStatus={handleUpdateBookingStatus}
               onAcceptIncomingJob={handleAcceptIncomingJob}
               onRejectIncomingJob={handleRejectIncomingJob}
+              onToggleAvailability={handleToggleWorkerAvailability}
             />
           )}
 

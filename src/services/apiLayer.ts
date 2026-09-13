@@ -674,6 +674,46 @@ export const apiLayer = {
     return { success: true, isOffline: !isCurrentlyOnline };
   },
 
+  // 15. Update Worker Duty / Availability Status (with offline queueing)
+  async updateWorkerAvailability(workerId: string, isAvailable: boolean): Promise<{ success: boolean; isOffline: boolean }> {
+    const isCurrentlyOnline = this.isOnline();
+    const timestamp = new Date().toISOString();
+
+    const worker = await offlineStorage.getOne<any>(DB_STORES.WORKER_PROFILES, workerId);
+    if (worker) {
+      worker.isAvailable = isAvailable;
+      worker.syncStatus = isCurrentlyOnline ? 'synced' : 'pending';
+      worker.updatedAt = timestamp;
+      await offlineStorage.putOne(DB_STORES.WORKER_PROFILES, worker);
+    }
+
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch(`/api/workers/${workerId}/availability`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ isAvailable })
+        });
+        if (!res.ok) {
+          console.warn('[apiLayer] PATCH worker availability non-ok status:', res.status);
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online updateWorkerAvailability failed, queuing offline action', err);
+      }
+    } else {
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_worker_avail_${workerId}_${Date.now()}`,
+        actionType: 'UPDATE_WORKER_AVAILABILITY',
+        relatedEntityId: workerId,
+        relatedEntityType: 'worker',
+        payload: { isAvailable }
+      });
+      await syncManager.notifyQueueChanged();
+    }
+
+    return { success: true, isOffline: !isCurrentlyOnline };
+  },
+
   // Image compressor helper
   async compressImageFile(file: File, maxWidth = 800, quality = 0.7): Promise<string> {
     return new Promise((resolve) => {

@@ -175,6 +175,21 @@ async function runTests() {
       body: { basePrice: 250 }
     });
 
+    // 11. Worker Availability Toggle
+    console.log('\n[11/11] Testing PATCH /api/workers/:id/availability (Worker Duty Toggle)...');
+    const availOffRes = await request('/api/workers/w1/availability', {
+      method: 'PATCH',
+      body: { isAvailable: false }
+    });
+    assert(availOffRes.status === 200 && availOffRes.data.worker?.isAvailable === false, 'PATCH /api/workers/w1/availability set duty status to false');
+
+    // Restore w1 back to available
+    const availOnRes = await request('/api/workers/w1/availability', {
+      method: 'PATCH',
+      body: { isAvailable: true }
+    });
+    assert(availOnRes.status === 200 && availOnRes.data.worker?.isAvailable === true, 'PATCH /api/workers/w1/availability restored duty status to true');
+
   } catch (err) {
     console.error('Fatal test error:', err.message);
     failed++;
