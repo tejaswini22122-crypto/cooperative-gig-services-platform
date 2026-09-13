@@ -141,6 +141,40 @@ async function runTests() {
     });
     assert(rateRes.status === 200 && rateRes.data.rating?.stars === 5, 'Rating 5 stars recorded in Supabase ratings table');
 
+    // 9. Register Worker (Society Admin)
+    console.log('\n[9/10] Testing POST /api/workers (Admin Register New Worker)...');
+    const newWorkerRes = await request('/api/workers', {
+      method: 'POST',
+      body: {
+        name: 'Kavitha Murthy',
+        nameHi: 'कविता मूर्ति',
+        nameKn: 'ಕವಿತಾ ಮೂರ್ತಿ',
+        phone: '+91 98860 11990',
+        gender: 'female',
+        city: 'Bengaluru',
+        primarySkill: 'Electrician',
+        experienceYears: 4,
+        baseRatePerHour: 240
+      }
+    });
+    assert(newWorkerRes.status === 201 && newWorkerRes.data.worker?.name === 'Kavitha Murthy', 'POST /api/workers registered new worker in Supabase');
+
+    // 10. Update Service Rate (Society Admin)
+    console.log('\n[10/10] Testing PATCH /api/services/:id/rate (Admin Tariff Adjustment)...');
+    const rateUpdateRes = await request('/api/services/srv-electrician/rate', {
+      method: 'PATCH',
+      body: {
+        basePrice: 260
+      }
+    });
+    assert(rateUpdateRes.status === 200 && rateUpdateRes.data.service?.basePrice === 260, 'PATCH /api/services/:id/rate updated base tariff in Supabase');
+
+    // Reset service rate back to original 250 for clean idempotency
+    await request('/api/services/srv-electrician/rate', {
+      method: 'PATCH',
+      body: { basePrice: 250 }
+    });
+
   } catch (err) {
     console.error('Fatal test error:', err.message);
     failed++;

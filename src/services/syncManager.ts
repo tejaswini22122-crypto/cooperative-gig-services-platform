@@ -363,6 +363,45 @@ class SyncManager {
       } catch (err) {
         console.warn('[SyncManager] Rating sync to server failed', err);
       }
+    } else if (actionType === 'CREATE_WORKER') {
+      const worker = await offlineStorage.getOne<any>(DB_STORES.WORKER_PROFILES, relatedEntityId);
+      if (worker) {
+        try {
+          const res = await fetch('/api/workers', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(worker)
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.worker?.id) {
+              worker.serverId = data.worker.id;
+            }
+          }
+        } catch (err) {
+          console.warn('[SyncManager] CREATE_WORKER sync to server failed', err);
+        }
+        worker.syncStatus = 'synced';
+        await offlineStorage.putOne(DB_STORES.WORKER_PROFILES, worker);
+      }
+    } else if (actionType === 'UPDATE_SERVICE_RATE') {
+      const service = await offlineStorage.getOne<any>(DB_STORES.SERVICE_CATEGORIES, relatedEntityId);
+      if (service) {
+        if (payload.basePrice !== undefined) {
+          service.basePrice = payload.basePrice;
+        }
+        try {
+          await fetch(`/api/services/${relatedEntityId}/rate`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ basePrice: payload.basePrice })
+          });
+        } catch (err) {
+          console.warn('[SyncManager] UPDATE_SERVICE_RATE sync to server failed', err);
+        }
+        service.syncStatus = 'synced';
+        await offlineStorage.putOne(DB_STORES.SERVICE_CATEGORIES, service);
+      }
     }
   }
 }

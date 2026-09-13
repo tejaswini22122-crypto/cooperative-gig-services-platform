@@ -288,14 +288,28 @@ export default function App() {
     );
   };
 
-  const handleAddNewWorker = (newWorker: Worker) => {
-    setWorkers([newWorker, ...workers]);
+  const handleAddNewWorker = async (newWorker: Worker) => {
+    try {
+      const result = await apiLayer.createWorker(newWorker);
+      setWorkers([result.worker, ...workers]);
+    } catch (err) {
+      console.warn('[App] Error saving new worker:', err);
+      setWorkers([newWorker, ...workers]);
+    }
   };
 
-  const handleUpdateServiceRate = (serviceId: string, newRate: number) => {
-    setServices((prev) =>
-      prev.map((s) => (s.id === serviceId ? { ...s, basePrice: newRate } : s))
-    );
+  const handleUpdateServiceRate = async (serviceId: string, newRate: number) => {
+    try {
+      await apiLayer.updateServiceRate(serviceId, newRate);
+      setServices((prev) =>
+        prev.map((s) => (s.id === serviceId ? { ...s, basePrice: newRate } : s))
+      );
+    } catch (err) {
+      console.warn('[App] Error updating service rate:', err);
+      setServices((prev) =>
+        prev.map((s) => (s.id === serviceId ? { ...s, basePrice: newRate } : s))
+      );
+    }
   };
 
   const handleAcceptIncomingJob = async (acceptedBooking: Booking) => {

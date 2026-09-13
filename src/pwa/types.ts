@@ -31,7 +31,9 @@ export type OfflineActionType =
   | 'SUBMIT_LEAVE_REQUEST'
   | 'SAVE_DRAFT_WELFARE_CLAIM'
   | 'SAVE_DRAFT_INSTITUTIONAL_REQUEST'
-  | 'RECORD_CASH_PAYMENT';
+  | 'RECORD_CASH_PAYMENT'
+  | 'CREATE_WORKER'
+  | 'UPDATE_SERVICE_RATE';
 
 export interface OfflineActionRecord {
   localId: string;
@@ -39,7 +41,7 @@ export interface OfflineActionRecord {
   idempotencyKey: string;
   actionType: OfflineActionType;
   relatedEntityId: string; // e.g. bookingId, jobId, claimId
-  relatedEntityType: 'booking' | 'job' | 'photo' | 'worker' | 'welfare' | 'institution';
+  relatedEntityType: 'booking' | 'job' | 'photo' | 'worker' | 'service' | 'welfare' | 'institution';
   payload: Record<string, any>;
   syncStatus: SyncItemStatus;
   createdAt: string;

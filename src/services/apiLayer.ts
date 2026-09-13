@@ -588,6 +588,92 @@ export const apiLayer = {
     };
   },
 
+  // 13. Create / Register Worker (Society Admin with offline queueing)
+  async createWorker(worker: Worker): Promise<{ success: boolean; worker: Worker; isOffline: boolean }> {
+    const isCurrentlyOnline = this.isOnline();
+    const timestamp = new Date().toISOString();
+    const localWorker: Worker = {
+      ...worker,
+      id: worker.id || `w_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`
+    };
+
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch('/api/workers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(localWorker)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.worker) {
+            Object.assign(localWorker, data.worker);
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online createWorker failed, queuing offline action', err);
+      }
+    }
+
+    // Save to IndexedDB
+    await offlineStorage.putOne(DB_STORES.WORKER_PROFILES, {
+      ...localWorker,
+      localId: localWorker.id,
+      syncStatus: isCurrentlyOnline ? 'synced' : 'pending',
+      updatedAt: timestamp
+    });
+
+    if (!isCurrentlyOnline) {
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_create_worker_${localWorker.id}`,
+        actionType: 'CREATE_WORKER',
+        relatedEntityId: localWorker.id,
+        relatedEntityType: 'worker',
+        payload: { worker: localWorker }
+      });
+      await syncManager.notifyQueueChanged();
+    }
+
+    return { success: true, worker: localWorker, isOffline: !isCurrentlyOnline };
+  },
+
+  // 14. Update Service Tariff Rate (Society Admin with offline queueing)
+  async updateServiceRate(serviceId: string, newRate: number): Promise<{ success: boolean; isOffline: boolean }> {
+    const isCurrentlyOnline = this.isOnline();
+    const timestamp = new Date().toISOString();
+
+    const service = await offlineStorage.getOne<any>(DB_STORES.SERVICE_CATEGORIES, serviceId);
+    if (service) {
+      service.basePrice = newRate;
+      service.syncStatus = isCurrentlyOnline ? 'synced' : 'pending';
+      service.updatedAt = timestamp;
+      await offlineStorage.putOne(DB_STORES.SERVICE_CATEGORIES, service);
+    }
+
+    if (isCurrentlyOnline) {
+      try {
+        await fetch(`/api/services/${serviceId}/rate`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ basePrice: newRate })
+        });
+      } catch (err) {
+        console.warn('[apiLayer] Online updateServiceRate failed, queuing offline action', err);
+      }
+    } else {
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_service_rate_${serviceId}_${Date.now()}`,
+        actionType: 'UPDATE_SERVICE_RATE',
+        relatedEntityId: serviceId,
+        relatedEntityType: 'service',
+        payload: { serviceId, basePrice: newRate }
+      });
+      await syncManager.notifyQueueChanged();
+    }
+
+    return { success: true, isOffline: !isCurrentlyOnline };
+  },
+
   // Image compressor helper
   async compressImageFile(file: File, maxWidth = 800, quality = 0.7): Promise<string> {
     return new Promise((resolve) => {

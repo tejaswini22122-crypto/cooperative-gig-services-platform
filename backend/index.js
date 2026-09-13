@@ -639,6 +639,106 @@ app.get('/api/services', async (req, res) => {
   }
 });
 
+// 13. CREATE WORKER (Society Admin Registration)
+app.post('/api/workers', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const timestamp = new Date().toISOString();
+    const id = body.id || `w-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+
+    const rowToInsert = {
+      id,
+      name: body.name || 'New Member',
+      name_hi: body.nameHi || body.name || 'New Member',
+      name_kn: body.nameKn || body.name || 'New Member',
+      phone: body.phone || '+91 99000 11223',
+      avatar: body.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150',
+      gender: body.gender || 'male',
+      city: body.city || 'Bengaluru',
+      cooperative_society: body.cooperativeSociety || 'South Bengaluru Labour & Artisans Cooperative',
+      society_reg_no: body.societyRegNo || 'KA/BLR/COOP/2026/001',
+      primary_skill: body.primarySkill || 'General Maintenance',
+      skills: body.skills || [],
+      experience_years: Number(body.experienceYears) || 1,
+      rating: Number(body.rating) || 4.9,
+      total_reviews: Number(body.totalReviews) || 0,
+      completed_jobs: Number(body.completedJobs) || 0,
+      distance_km: Number(body.distanceKm) || 1.5,
+      eta_mins: Number(body.etaMins) || 15,
+      base_rate_per_hour: Number(body.baseRatePerHour) || 200,
+      is_available: body.isAvailable !== undefined ? Boolean(body.isAvailable) : true,
+      is_verified: body.isVerified !== undefined ? Boolean(body.isVerified) : true,
+      verification_badge: body.verificationBadge || 'Verified Member',
+      languages: body.languages || ['Kannada', 'Hindi', 'English'],
+      service_area: body.serviceArea || 'Bengaluru Urban',
+      about: body.about || '',
+      certifications: body.certifications || [],
+      welfare: body.welfare || {
+        insuranceActive: true,
+        insuranceScheme: 'Pradhan Mantri Suraksha Bima Yojana',
+        accidentCoverage: '₹5,00,000'
+      },
+      created_at: timestamp
+    };
+
+    const { data, error } = await supabase
+      .from('workers')
+      .insert(rowToInsert)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    console.log(`[POST /api/workers] Registered worker ${rowToInsert.name} (${id})`);
+
+    res.status(201).json({
+      success: true,
+      message: 'Worker registered successfully in Supabase',
+      worker: toClientWorker(data)
+    });
+  } catch (err) {
+    console.error('[POST /api/workers] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 14. UPDATE SERVICE RATE (Society Admin Tariff Adjustment)
+app.patch('/api/services/:id/rate', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { basePrice, priceRange } = req.body;
+
+    if (basePrice === undefined) {
+      return res.status(400).json({ success: false, message: 'basePrice is required' });
+    }
+
+    const updates = {
+      base_price: Number(basePrice)
+    };
+    if (priceRange) updates.price_range = priceRange;
+
+    const { data, error } = await supabase
+      .from('services')
+      .update(updates)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    console.log(`[PATCH /api/services/:id/rate] Updated service ${id} base price to ₹${basePrice}`);
+
+    res.json({
+      success: true,
+      message: `Service tariff updated to ₹${basePrice}`,
+      service: toClientService(data)
+    });
+  } catch (err) {
+    console.error('[PATCH /api/services/:id/rate] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // Start Server
 const PORT = process.env.PORT || 5000;
 
