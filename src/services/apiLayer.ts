@@ -1,8 +1,8 @@
 // Co-op Connect Unified API & Offline Abstraction Layer
 import { syncManager } from './syncManager';
 import { offlineStorage, DB_STORES } from './offlineStorage';
-import { Booking, Worker, ServiceCategory, WelfareClaim, CooperativeGrievance } from '../types';
-import { MOCK_WELFARE_CLAIMS, MOCK_GRIEVANCES } from '../data/mockData';
+import { Booking, Worker, ServiceCategory, WelfareClaim, CooperativeGrievance, InstitutionalWorkOrder } from '../types';
+import { MOCK_WELFARE_CLAIMS, MOCK_GRIEVANCES, MOCK_INSTITUTIONS } from '../data/mockData';
 import { OfflineActionType, PendingPhotoUpload } from '../pwa/types';
 
 export interface CreateBookingParams {
@@ -869,6 +869,96 @@ export const apiLayer = {
     }
 
     return { success: true, grievance: localGrievance, isOffline: !isCurrentlyOnline };
+  },
+
+  // 20. Get Institutional Work Orders (with IndexedDB fallback)
+  async getInstitutionalOrders(): Promise<InstitutionalWorkOrder[]> {
+    const isCurrentlyOnline = this.isOnline();
+
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch('/api/institutional/orders');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.orders && Array.isArray(data.orders) && data.orders.length > 0) {
+            // Cache in IndexedDB
+            for (const order of data.orders) {
+              await offlineStorage.putOne(DB_STORES.INVOICES, {
+                ...order,
+                localId: `inst_${order.id}`,
+                syncStatus: 'synced',
+                updatedAt: new Date().toISOString()
+              });
+            }
+            return data.orders;
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online getInstitutionalOrders failed, using local cache', err);
+      }
+    }
+
+    // Offline / fallback from IndexedDB
+    try {
+      const cached = await offlineStorage.getAll<any>(DB_STORES.INVOICES);
+      const orders = cached.filter((item) => item.workOrderCode && item.institutionName);
+      if (orders.length > 0) {
+        return orders;
+      }
+    } catch (e) {
+      console.warn('[apiLayer] IndexedDB institutional orders read failed:', e);
+    }
+
+    return MOCK_INSTITUTIONS;
+  },
+
+  // 21. Create Institutional Work Order (with offline queueing)
+  async createInstitutionalOrder(
+    order: InstitutionalWorkOrder
+  ): Promise<{ success: boolean; order: InstitutionalWorkOrder; isOffline: boolean }> {
+    const isCurrentlyOnline = this.isOnline();
+    const timestamp = new Date().toISOString();
+    const localOrder: InstitutionalWorkOrder = {
+      ...order,
+      id: order.id || `inst-wo-${Date.now()}`
+    };
+
+    // Save to IndexedDB
+    await offlineStorage.putOne(DB_STORES.INVOICES, {
+      ...localOrder,
+      localId: `inst_${localOrder.id}`,
+      syncStatus: isCurrentlyOnline ? 'synced' : 'pending',
+      updatedAt: timestamp
+    });
+
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch('/api/institutional/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(localOrder)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.order) {
+            Object.assign(localOrder, data.order);
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online createInstitutionalOrder failed, queuing offline action', err);
+      }
+    } else {
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_inst_${localOrder.id}`,
+        actionType: 'SAVE_DRAFT_INSTITUTIONAL_REQUEST',
+        relatedEntityId: localOrder.id,
+        relatedEntityType: 'institution',
+        payload: { order: localOrder }
+      });
+      await syncManager.notifyQueueChanged();
+    }
+
+    return { success: true, order: localOrder, isOffline: !isCurrentlyOnline };
   },
 
   // Image compressor helper

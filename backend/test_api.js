@@ -207,7 +207,6 @@ async function runTests() {
     console.log('\n[13/13] Testing Grievances (GET & PATCH /api/welfare/grievances)...');
     const grvRes = await request('/api/welfare/grievances');
     assert(grvRes.status === 200 && grvRes.data.count >= 3, `GET /api/welfare/grievances returned ${grvRes.data.count} grievances`);
-
     const resolveGrvRes = await request('/api/welfare/grievances/grv-003', {
       method: 'PATCH',
       body: {
@@ -216,6 +215,37 @@ async function runTests() {
       }
     });
     assert(resolveGrvRes.status === 200 && resolveGrvRes.data.grievance?.status === 'resolved', 'PATCH /api/welfare/grievances/grv-003 marked as resolved');
+
+    // 14. Institutional Work Orders
+    console.log('\n[14/14] Testing Institutional Work Orders (GET & POST /api/institutional/orders)...');
+    const instGetRes = await request('/api/institutional/orders');
+    assert(instGetRes.status === 200 && instGetRes.data.count >= 5, `GET /api/institutional/orders returned ${instGetRes.data.count} orders`);
+
+    const newInstOrderPayload = {
+      institutionId: 'inst-greenfield',
+      institutionName: 'Greenfield Apartment Association',
+      facilityType: 'Apartment Complex',
+      city: 'Bengaluru',
+      locationAddress: 'Greenfield Residency, Sarjapur Road, Bengaluru 560035',
+      serviceCategory: 'Electrical Utility',
+      title: 'Transformer Substation Phase Load Calibration',
+      description: 'Comprehensive annual thermographic audit and load testing for DG backup sets.',
+      contractType: 'Bulk One-Time',
+      assignedSocietyId: 'soc-blr-elec',
+      assignedSocietyName: 'Bengaluru Electrical Labour Cooperative Society',
+      assignedWorkerCount: 3,
+      slaResponseTimeHours: 4,
+      status: 'In Progress',
+      billingAmount: 22000,
+      startDate: '14 Sep 2026',
+      nextScheduledDate: '15 Sep 2026'
+    };
+
+    const instPostRes = await request('/api/institutional/orders', {
+      method: 'POST',
+      body: newInstOrderPayload
+    });
+    assert(instPostRes.status === 201 && instPostRes.data.order?.workOrderCode, `POST /api/institutional/orders created order ${instPostRes.data.order?.workOrderCode}`);
   } catch (err) {
     console.error('Fatal test error:', err.message);
     failed++;

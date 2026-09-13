@@ -1069,6 +1069,250 @@ app.patch('/api/welfare/grievances/:id', async (req, res) => {
   }
 });
 
+// -------------------------------------------------------------
+// INSTITUTIONAL WORK ORDERS (Phase 5 - Stage 3)
+// -------------------------------------------------------------
+
+function toClientInstitutionalOrder(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    workOrderCode: row.work_order_code || row.workOrderCode,
+    institutionId: row.institution_id || row.institutionId,
+    institutionName: row.institution_name || row.institutionName,
+    facilityType: row.facility_type || row.facilityType,
+    city: row.city,
+    locationAddress: row.location_address || row.locationAddress,
+    serviceCategory: row.service_category || row.serviceCategory,
+    title: row.title,
+    description: row.description || '',
+    contractType: row.contract_type || row.contractType,
+    assignedSocietyId: row.assigned_society_id || row.assignedSocietyId,
+    assignedSocietyName: row.assigned_society_name || row.assignedSocietyName,
+    assignedWorkerCount: Number(row.assigned_worker_count !== undefined ? row.assigned_worker_count : row.assignedWorkerCount) || 2,
+    slaResponseTimeHours: Number(row.sla_response_time_hours !== undefined ? row.sla_response_time_hours : row.slaResponseTimeHours) || 4,
+    status: row.status,
+    billingAmount: Number(row.billing_amount !== undefined ? row.billing_amount : row.billingAmount) || 0,
+    startDate: row.start_date || row.startDate,
+    nextScheduledDate: row.next_scheduled_date || row.nextScheduledDate || ''
+  };
+}
+
+let inMemoryInstitutionalOrders = [
+  {
+    id: 'inst-wo-1',
+    workOrderCode: 'WO-GF-2026-001',
+    institutionId: 'inst-greenfield',
+    institutionName: 'Greenfield Apartment Association',
+    facilityType: 'Apartment Complex',
+    city: 'Bengaluru',
+    locationAddress: 'Greenfield Residency, Sarjapur Road, Doddakannelli, Bengaluru 560035 (340 Units)',
+    serviceCategory: 'Community Maintenance',
+    title: 'Monthly Common Area Deep Sanitation Contract',
+    description: 'High-pressure wash of 4 elevator lobbies, basement parking P1 & P2, and club house recreation hall.',
+    contractType: 'Monthly Recurring',
+    assignedSocietyId: 'soc-blr-house',
+    assignedSocietyName: 'Bengaluru Household Workers & Cleaners Society',
+    assignedWorkerCount: 6,
+    slaResponseTimeHours: 4,
+    status: 'Active',
+    billingAmount: 48000,
+    startDate: '01 Mar 2026',
+    nextScheduledDate: '15 Mar 2026'
+  },
+  {
+    id: 'inst-wo-2',
+    workOrderCode: 'WO-GF-2026-002',
+    institutionId: 'inst-greenfield',
+    institutionName: 'Greenfield Apartment Association',
+    facilityType: 'Apartment Complex',
+    city: 'Bengaluru',
+    locationAddress: 'Greenfield Residency, Sarjapur Road, Bengaluru 560035',
+    serviceCategory: 'Plumbing & Water Supply',
+    title: 'Hydro-Pneumatic Pump Room Overhaul & Valve Servicing',
+    description: 'Quarterly overhaul of secondary booster pump set #2 and check valves for Blocks A and B.',
+    contractType: 'AMC Annual',
+    assignedSocietyId: 'soc-blr-plumb',
+    assignedSocietyName: 'Bengaluru Plumbers & Pipefitters Guild Cooperative',
+    assignedWorkerCount: 3,
+    slaResponseTimeHours: 2,
+    status: 'In Progress',
+    billingAmount: 24000,
+    startDate: '10 Mar 2026',
+    nextScheduledDate: '12 Mar 2026'
+  },
+  {
+    id: 'inst-wo-3',
+    workOrderCode: 'WO-GF-2026-003',
+    institutionId: 'inst-greenfield',
+    institutionName: 'Greenfield Apartment Association',
+    facilityType: 'Apartment Complex',
+    city: 'Bengaluru',
+    locationAddress: 'Greenfield Residency, Sarjapur Road, Bengaluru 560035',
+    serviceCategory: 'Electrical Utility',
+    title: 'Common Area HT Transformer & DG Load Audit',
+    description: 'Statutory thermographic scan and load balancing inspection for 250 kVA diesel generator backup.',
+    contractType: 'Bulk One-Time',
+    assignedSocietyId: 'soc-blr-elec',
+    assignedSocietyName: 'Bengaluru Electrical Labour Cooperative Society',
+    assignedWorkerCount: 2,
+    slaResponseTimeHours: 6,
+    status: 'Scheduled',
+    billingAmount: 18500,
+    startDate: '18 Mar 2026',
+    nextScheduledDate: '18 Mar 2026'
+  },
+  {
+    id: 'inst-wo-4',
+    workOrderCode: 'WO-GF-2026-004',
+    institutionId: 'inst-greenfield',
+    institutionName: 'Greenfield Apartment Association',
+    facilityType: 'Apartment Complex',
+    city: 'Bengaluru',
+    locationAddress: 'Greenfield Residency, Sarjapur Road, Bengaluru 560035',
+    serviceCategory: 'Plumbing & Drainage',
+    title: 'Storm Water Drain Clearing & Parapet Desilt',
+    description: 'Pre-monsoon chamber cleaning and drain unclogging across 1.2 km internal layout road network.',
+    contractType: 'Bulk One-Time',
+    assignedSocietyId: 'soc-blr-plumb',
+    assignedSocietyName: 'Bengaluru Plumbers & Pipefitters Guild Cooperative',
+    assignedWorkerCount: 4,
+    slaResponseTimeHours: 12,
+    status: 'Pending Invoice',
+    billingAmount: 32000,
+    startDate: '02 Mar 2026',
+    nextScheduledDate: 'Completed'
+  },
+  {
+    id: 'inst-wo-5',
+    workOrderCode: 'WO-GF-2026-005',
+    institutionId: 'inst-greenfield',
+    institutionName: 'Greenfield Apartment Association',
+    facilityType: 'Apartment Complex',
+    city: 'Bengaluru',
+    locationAddress: 'Greenfield Residency, Sarjapur Road, Bengaluru 560035',
+    serviceCategory: 'Landscape & Greenery',
+    title: 'Annual Horticulture & Lawn Maintenance',
+    description: 'Daily pruning, organic compost dressing, and sprinkler nozzle adjustments for 2.5 acres landscaped gardens.',
+    contractType: 'AMC Annual',
+    assignedSocietyId: 'soc-blr-green',
+    assignedSocietyName: 'Bengaluru Green Hands & Horticulture Cooperative',
+    assignedWorkerCount: 3,
+    slaResponseTimeHours: 24,
+    status: 'Active',
+    billingAmount: 36000,
+    startDate: '01 Jan 2026',
+    nextScheduledDate: 'Daily Maintenance'
+  }
+];
+
+// 16. GET INSTITUTIONAL WORK ORDERS
+app.get('/api/institutional/orders', async (req, res) => {
+  try {
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('institutional_orders')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!error && data && data.length > 0) {
+        return res.json({
+          success: true,
+          count: data.length,
+          orders: data.map(toClientInstitutionalOrder),
+          source: 'supabase'
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('[GET /api/institutional/orders] Supabase read fallback to inMemory:', err.message);
+  }
+  res.json({
+    success: true,
+    count: inMemoryInstitutionalOrders.length,
+    orders: inMemoryInstitutionalOrders,
+    source: 'cache'
+  });
+});
+
+// 17. POST CREATE INSTITUTIONAL WORK ORDER
+app.post('/api/institutional/orders', async (req, res) => {
+  try {
+    const body = req.body;
+    const orderId = body.id || `inst-wo-${Date.now()}`;
+    const code = body.workOrderCode || `WO-GF-2026-00${inMemoryInstitutionalOrders.length + 1}`;
+
+    const newOrder = {
+      id: orderId,
+      workOrderCode: code,
+      institutionId: body.institutionId || 'inst-greenfield',
+      institutionName: body.institutionName || 'Greenfield Apartment Association',
+      facilityType: body.facilityType || 'Apartment Complex',
+      city: body.city || 'Bengaluru',
+      locationAddress: body.locationAddress || 'Greenfield Residency, Sarjapur Road, Bengaluru 560035',
+      serviceCategory: body.serviceCategory || 'Facility Maintenance',
+      title: body.title || 'Facility Maintenance Callout',
+      description: body.description || '',
+      contractType: body.contractType || 'Bulk One-Time',
+      assignedSocietyId: body.assignedSocietyId || 'soc-blr-plumb',
+      assignedSocietyName: body.assignedSocietyName || 'Bengaluru Plumbers & Pipefitters Guild Cooperative',
+      assignedWorkerCount: Number(body.assignedWorkerCount) || 2,
+      slaResponseTimeHours: Number(body.slaResponseTimeHours) || 4,
+      status: body.status || 'In Progress',
+      billingAmount: Number(body.billingAmount) || 12500,
+      startDate: body.startDate || 'Today',
+      nextScheduledDate: body.nextScheduledDate || 'Tomorrow, 09:00 AM'
+    };
+
+    // Prevent duplicate in in-memory store
+    const existingIdx = inMemoryInstitutionalOrders.findIndex(o => o.id === newOrder.id || o.workOrderCode === newOrder.workOrderCode);
+    if (existingIdx === -1) {
+      inMemoryInstitutionalOrders.unshift(newOrder);
+    } else {
+      inMemoryInstitutionalOrders[existingIdx] = newOrder;
+    }
+
+    if (supabase) {
+      try {
+        const row = {
+          id: newOrder.id,
+          work_order_code: newOrder.workOrderCode,
+          institution_id: newOrder.institutionId,
+          institution_name: newOrder.institutionName,
+          facility_type: newOrder.facilityType,
+          city: newOrder.city,
+          location_address: newOrder.locationAddress,
+          service_category: newOrder.serviceCategory,
+          title: newOrder.title,
+          description: newOrder.description,
+          contract_type: newOrder.contractType,
+          assigned_society_id: newOrder.assignedSocietyId,
+          assigned_society_name: newOrder.assignedSocietyName,
+          assigned_worker_count: newOrder.assignedWorkerCount,
+          sla_response_time_hours: newOrder.slaResponseTimeHours,
+          status: newOrder.status,
+          billing_amount: newOrder.billingAmount,
+          start_date: newOrder.startDate,
+          next_scheduled_date: newOrder.nextScheduledDate
+        };
+
+        await supabase.from('institutional_orders').upsert(row);
+      } catch (e) {
+        // Continue with in-memory persistence
+      }
+    }
+
+    console.log(`[POST /api/institutional/orders] Created institutional order ${newOrder.workOrderCode} (${newOrder.id})`);
+
+    res.status(201).json({
+      success: true,
+      order: newOrder
+    });
+  } catch (err) {
+    console.error('[POST /api/institutional/orders] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // Start Server
 const PORT = process.env.PORT || 5000;
 

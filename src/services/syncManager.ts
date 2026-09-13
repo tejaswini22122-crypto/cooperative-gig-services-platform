@@ -436,6 +436,30 @@ class SyncManager {
       } catch (err) {
         console.warn('[SyncManager] RESOLVE_GRIEVANCE sync to server failed', err);
       }
+    } else if (actionType === 'SAVE_DRAFT_INSTITUTIONAL_REQUEST') {
+      const order = payload.order || await offlineStorage.getOne<any>(DB_STORES.INVOICES, `inst_${relatedEntityId}`);
+      if (order) {
+        try {
+          const res = await fetch('/api/institutional/orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(order)
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.order?.id) {
+              order.serverId = data.order.id;
+            }
+          }
+        } catch (err) {
+          console.warn('[SyncManager] SAVE_DRAFT_INSTITUTIONAL_REQUEST sync failed', err);
+        }
+        order.syncStatus = 'synced';
+        await offlineStorage.putOne(DB_STORES.INVOICES, {
+          ...order,
+          localId: `inst_${relatedEntityId}`
+        });
+      }
     }
   }
 }

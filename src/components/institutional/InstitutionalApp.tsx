@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Building2, 
   Plus, 
@@ -15,6 +15,8 @@ import {
 import { InstitutionalWorkOrder, LanguageCode } from '../../types';
 import { TRANSLATIONS } from '../../data/translations';
 import { MOCK_INSTITUTIONS } from '../../data/mockData';
+import { apiLayer } from '../../services/apiLayer';
+import { syncManager } from '../../services/syncManager';
 
 interface InstitutionalAppProps {
   currentLang: LanguageCode;
@@ -34,7 +36,37 @@ export const InstitutionalApp: React.FC<InstitutionalAppProps> = ({ currentLang 
   const [newContractType, setNewContractType] = useState<'Bulk One-Time' | 'Monthly Recurring' | 'AMC Annual'>('Bulk One-Time');
   const [newWorkersNeeded, setNewWorkersNeeded] = useState(2);
 
-  const handleCreateRequest = (e: React.FormEvent) => {
+  const loadWorkOrders = useCallback(async () => {
+    try {
+      const orders = await apiLayer.getInstitutionalOrders();
+      if (orders && orders.length > 0) {
+        setWorkOrders(orders);
+      }
+    } catch (err) {
+      console.warn('[InstitutionalApp] Error loading orders from apiLayer:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadWorkOrders();
+
+    const unsubQueue = syncManager.subscribeQueue(() => {
+      loadWorkOrders();
+    });
+
+    const unsubStatus = syncManager.subscribeStatus((status) => {
+      if (status === 'sync_complete' || status === 'online') {
+        loadWorkOrders();
+      }
+    });
+
+    return () => {
+      unsubQueue();
+      unsubStatus();
+    };
+  }, [loadWorkOrders]);
+
+  const handleCreateRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     const newOrder: InstitutionalWorkOrder = {
       id: `inst-wo-${Date.now()}`,
@@ -58,7 +90,24 @@ export const InstitutionalApp: React.FC<InstitutionalAppProps> = ({ currentLang 
       nextScheduledDate: 'Tomorrow, 09:00 AM',
     };
 
-    setWorkOrders([newOrder, ...workOrders]);
+    try {
+      const result = await apiLayer.createInstitutionalOrder(newOrder);
+      setWorkOrders((prev) => {
+        const existingIdx = prev.findIndex(
+          (o) => o.id === result.order.id || o.workOrderCode === result.order.workOrderCode
+        );
+        if (existingIdx !== -1) {
+          const updated = [...prev];
+          updated[existingIdx] = result.order;
+          return updated;
+        }
+        return [result.order, ...prev];
+      });
+    } catch (err) {
+      console.warn('[InstitutionalApp] Error creating institutional order:', err);
+      setWorkOrders((prev) => [newOrder, ...prev]);
+    }
+
     setNewRequestSuccess(true);
     setTimeout(() => {
       setNewRequestSuccess(false);
