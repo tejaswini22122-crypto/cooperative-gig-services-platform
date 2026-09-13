@@ -200,7 +200,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
         <h3 className="font-bold text-slate-900 text-sm flex items-center justify-between">
           <span>Select Payment Method</span>
           <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-bold">
-            100% Cooperative Transparent
+            Simulated Sandbox Mode
           </span>
         </h3>
 
@@ -236,7 +236,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-500">Zero transaction charges via NPCI gateway</p>
+                <p className="text-[11px] text-slate-500">Simulated UPI Gateway (Demonstration Sandbox)</p>
               </div>
             </div>
             {selectedMethod === 'UPI' && <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />}
@@ -273,7 +273,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-500">Cooperative bank card discount eligible</p>
+                <p className="text-[11px] text-slate-500">Simulated Card Settlement (Demonstration Sandbox)</p>
               </div>
             </div>
             {selectedMethod === 'RuPay Card' && <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />}
