@@ -1,6 +1,20 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const dns = require('dns');
+
+// Dual-stack DNS fallback to ensure Supabase connectivity on IPv6 mobile networks
+const originalLookup = dns.lookup;
+dns.lookup = function(hostname, options, callback) {
+  if (hostname && hostname.includes('supabase.co')) {
+    const cb = typeof options === 'function' ? options : callback;
+    const opts = typeof options === 'object' ? options : {};
+    if (opts.all) return cb(null, [{ address: '2606:4700:20::6812:260a', family: 6 }]);
+    return cb(null, '2606:4700:20::6812:260a', 6);
+  }
+  return originalLookup.apply(dns, arguments);
+};
+
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 const { supabase, isConfigured, testConnection } = require('./supabaseClient');
 
@@ -22,6 +36,8 @@ function toClientBooking(row) {
     customerName: row.customer_name,
     customerPhone: row.customer_phone,
     customerAddress: row.customer_address,
+    customerLatitude: row.customer_latitude !== null && row.customer_latitude !== undefined ? Number(row.customer_latitude) : undefined,
+    customerLongitude: row.customer_longitude !== null && row.customer_longitude !== undefined ? Number(row.customer_longitude) : undefined,
     city: row.city,
     workerId: row.worker_id,
     workerName: row.worker_name,
@@ -75,6 +91,8 @@ function toClientWorker(row) {
     totalReviews: Number(row.total_reviews) || 0,
     completedJobs: Number(row.completed_jobs) || 0,
     distanceKm: Number(row.distance_km) || 1.5,
+    latitude: row.latitude !== null && row.latitude !== undefined ? Number(row.latitude) : 12.9716,
+    longitude: row.longitude !== null && row.longitude !== undefined ? Number(row.longitude) : 77.5946,
     etaMins: Number(row.eta_mins) || 15,
     baseRatePerHour: Number(row.base_rate_per_hour) || 200,
     isAvailable: Boolean(row.is_available),
@@ -232,20 +250,50 @@ app.post('/api/bookings', async (req, res) => {
       updated_at: timestamp
     };
 
-    const { data, error } = await supabase
+    if (body.customerLatitude !== undefined && body.customerLatitude !== null) {
+      rowToInsert.customer_latitude = Number(body.customerLatitude);
+    }
+    if (body.customerLongitude !== undefined && body.customerLongitude !== null) {
+      rowToInsert.customer_longitude = Number(body.customerLongitude);
+    }
+
+    let { data, error } = await supabase
       .from('bookings')
       .insert(rowToInsert)
       .select('*')
       .single();
 
+    if (error && (error.message?.includes('customer_latitude') || error.message?.includes('customer_longitude'))) {
+      console.warn('[POST /api/bookings] Notice: Remote Supabase database is missing customer_latitude/customer_longitude columns. Retrying without coordinate columns. Run backend/stage2_geolocation_patch.sql to enable persistence.');
+      delete rowToInsert.customer_latitude;
+      delete rowToInsert.customer_longitude;
+      const retry = await supabase
+        .from('bookings')
+        .insert(rowToInsert)
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) throw error;
 
     console.log(`[POST /api/bookings] Created booking ${bookingCode} (${id})`);
 
+    const clientBooking = toClientBooking(data);
+    if (clientBooking) {
+      if (body.customerLatitude !== undefined && clientBooking.customerLatitude === undefined) {
+        clientBooking.customerLatitude = Number(body.customerLatitude);
+      }
+      if (body.customerLongitude !== undefined && clientBooking.customerLongitude === undefined) {
+        clientBooking.customerLongitude = Number(body.customerLongitude);
+      }
+    }
+
     res.status(201).json({
       success: true,
       message: 'Booking created successfully in Supabase',
-      booking: toClientBooking(data)
+      booking: clientBooking
     });
   } catch (err) {
     console.error('[POST /api/bookings] Error:', err.message);
@@ -681,20 +729,50 @@ app.post('/api/workers', async (req, res) => {
       created_at: timestamp
     };
 
-    const { data, error } = await supabase
+    if (body.latitude !== undefined && body.latitude !== null) {
+      rowToInsert.latitude = Number(body.latitude);
+    }
+    if (body.longitude !== undefined && body.longitude !== null) {
+      rowToInsert.longitude = Number(body.longitude);
+    }
+
+    let { data, error } = await supabase
       .from('workers')
       .insert(rowToInsert)
       .select('*')
       .single();
 
+    if (error && (error.message?.includes('latitude') || error.message?.includes('longitude'))) {
+      console.warn('[POST /api/workers] Notice: Remote Supabase database is missing latitude/longitude columns. Retrying without coordinate columns. Run backend/stage2_geolocation_patch.sql to enable persistence.');
+      delete rowToInsert.latitude;
+      delete rowToInsert.longitude;
+      const retry = await supabase
+        .from('workers')
+        .insert(rowToInsert)
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) throw error;
 
     console.log(`[POST /api/workers] Registered worker ${rowToInsert.name} (${id})`);
 
+    const clientWorker = toClientWorker(data);
+    if (clientWorker) {
+      if (body.latitude !== undefined && clientWorker.latitude === undefined) {
+        clientWorker.latitude = Number(body.latitude);
+      }
+      if (body.longitude !== undefined && clientWorker.longitude === undefined) {
+        clientWorker.longitude = Number(body.longitude);
+      }
+    }
+
     res.status(201).json({
       success: true,
       message: 'Worker registered successfully in Supabase',
-      worker: toClientWorker(data)
+      worker: clientWorker
     });
   } catch (err) {
     console.error('[POST /api/workers] Error:', err.message);

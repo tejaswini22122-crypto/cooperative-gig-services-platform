@@ -10,6 +10,8 @@ export interface CreateBookingParams {
   customerName: string;
   customerPhone: string;
   customerAddress: string;
+  customerLatitude?: number;
+  customerLongitude?: number;
   city: 'Bengaluru' | 'Mysuru' | 'Hubballi' | 'Belagavi';
   serviceId: string;
   serviceName: string;
@@ -56,6 +58,8 @@ export const apiLayer = {
       customerName: params.customerName,
       customerPhone: params.customerPhone,
       customerAddress: params.customerAddress,
+      customerLatitude: params.customerLatitude,
+      customerLongitude: params.customerLongitude,
       city: params.city,
       workerId: isCurrentlyOnline ? 'w1' : 'pending_offline_sync',
       workerName: isCurrentlyOnline ? 'Ramesh Kumar' : 'Assigning After Sync',

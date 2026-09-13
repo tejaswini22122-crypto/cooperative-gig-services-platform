@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { apiLayer } from '../../services/apiLayer';
 import { syncManager } from '../../services/syncManager';
+import { locationService, Coordinates } from '../../services/locationService';
 import { OfflineEmergencyHelp } from '../pwa/OfflineFallbackCard';
 
 interface BookingFlowProps {
@@ -39,11 +40,20 @@ export const BookingFlow: React.FC<BookingFlowProps> = ({
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
   const [isOnline, setIsOnline] = useState(apiLayer.isOnline());
+  const [customerCoords, setCustomerCoords] = useState<Coordinates | null>(locationService.getCachedLocation());
 
   useEffect(() => {
     const unsub = syncManager.subscribeStatus(() => {
       setIsOnline(apiLayer.isOnline());
     });
+    // Auto-attach live GPS coordinates if available
+    if (!customerCoords) {
+      locationService.getCurrentPosition().then((res) => {
+        if (res.coords) {
+          setCustomerCoords(res.coords);
+        }
+      }).catch(() => {});
+    }
     return () => unsub();
   }, []);
 
@@ -135,6 +145,8 @@ export const BookingFlow: React.FC<BookingFlowProps> = ({
       customerName: 'Aarav Gupta',
       customerPhone: '+91 98111 88290',
       customerAddress: address,
+      customerLatitude: customerCoords?.latitude,
+      customerLongitude: customerCoords?.longitude,
       workerId: isOffline ? 'pending_offline_sync' : worker.id,
       workerName: isOffline ? 'Assigning Upon Sync' : worker.name,
       workerPhone: isOffline ? '—' : worker.phone,
@@ -400,6 +412,12 @@ export const BookingFlow: React.FC<BookingFlowProps> = ({
               required
               className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
+            {customerCoords && (
+              <p className="text-[11px] text-emerald-700 mt-1 flex items-center gap-1 font-medium">
+                <MapPin className="w-3 h-3 text-emerald-600 shrink-0" />
+                <span>GPS coordinates attached: {customerCoords.latitude.toFixed(4)}° N, {customerCoords.longitude.toFixed(4)}° E</span>
+              </p>
+            )}
           </div>
         </div>
 

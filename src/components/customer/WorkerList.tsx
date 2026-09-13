@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Worker, ServiceCategory, LanguageCode } from '../../types';
 import { TRANSLATIONS, getTranslatedServiceName } from '../../data/translations';
+import { locationService, Coordinates, GeolocationResult } from '../../services/locationService';
 import { 
   ArrowLeft, 
   Search, 
@@ -8,7 +9,11 @@ import {
   Star, 
   CheckCircle2, 
   ArrowRight,
-  Filter
+  Filter,
+  Navigation,
+  MapPin,
+  RefreshCw,
+  AlertCircle
 } from 'lucide-react';
 
 interface WorkerListProps {
@@ -33,8 +38,50 @@ export const WorkerList: React.FC<WorkerListProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'distance' | 'rating' | 'price' | 'experience'>('distance');
 
+  // Real Geolocation States
+  const [userCoords, setUserCoords] = useState<Coordinates | null>(locationService.getCachedLocation());
+  const [geoStatus, setGeoStatus] = useState<GeolocationResult['status'] | 'detecting'>('detecting');
+  const [isLiveLocation, setIsLiveLocation] = useState<boolean>(false);
+  const [isRefreshingGeo, setIsRefreshingGeo] = useState<boolean>(false);
+
+  const requestLocation = async (force: boolean = false) => {
+    if (force) {
+      locationService.clearCache();
+      setIsRefreshingGeo(true);
+    }
+    try {
+      const res = await locationService.getCurrentPosition();
+      setGeoStatus(res.status);
+      setIsLiveLocation(res.isLive);
+      if (res.coords) {
+        setUserCoords(res.coords);
+      }
+    } catch {
+      setGeoStatus('unavailable');
+    } finally {
+      setIsRefreshingGeo(false);
+    }
+  };
+
+  useEffect(() => {
+    requestLocation();
+  }, []);
+
+  // Dynamically calculate distance and ETA for each worker based on live customer GPS coordinates
+  const workersWithDynamicLocation = useMemo(() => {
+    return workers.map((w) => {
+      const dynamicDist = locationService.calculateWorkerDistance(w, userCoords);
+      const dynamicEta = userCoords ? locationService.calculateETA(dynamicDist) : w.etaMins;
+      return {
+        ...w,
+        distanceKm: dynamicDist,
+        etaMins: dynamicEta,
+      };
+    });
+  }, [workers, userCoords]);
+
   // Filter workers based on selected category skill or general match
-  let filtered = workers.filter((w) => {
+  let filtered = workersWithDynamicLocation.filter((w) => {
     if (selectedCategory) {
       const matchPrimary = w.primarySkill.toLowerCase().includes(selectedCategory.name.toLowerCase()) ||
         selectedCategory.name.toLowerCase().includes(w.primarySkill.toLowerCase());
@@ -184,6 +231,45 @@ export const WorkerList: React.FC<WorkerListProps> = ({
         </div>
       </div>
 
+      {/* Geolocation Status Strip */}
+      <div 
+        className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl text-xs border transition-all ${
+          isLiveLocation 
+            ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900' 
+            : geoStatus === 'denied' 
+            ? 'bg-amber-50 border-amber-200 text-amber-900' 
+            : 'bg-slate-50 border-slate-200 text-slate-700'
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          {isLiveLocation ? (
+            <Navigation className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          ) : geoStatus === 'denied' ? (
+            <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          ) : (
+            <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+          )}
+          <span className="font-medium">
+            {isLiveLocation
+              ? `Real GPS Active: Dynamic Haversine proximity matching (${userCoords?.latitude.toFixed(3)}° N, ${userCoords?.longitude.toFixed(3)}° E)`
+              : geoStatus === 'detecting'
+              ? 'Detecting your live GPS coordinates for nearest cooperative matching...'
+              : geoStatus === 'denied'
+              ? 'Location access denied by browser — using standard catalog distance'
+              : 'GPS location unavailable — using standard catalog distance'}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => requestLocation(true)}
+          disabled={isRefreshingGeo}
+          className="flex items-center gap-1 font-semibold text-[11px] hover:underline cursor-pointer opacity-80 hover:opacity-100 shrink-0"
+        >
+          <RefreshCw className={`w-3 h-3 ${isRefreshingGeo ? 'animate-spin' : ''}`} />
+          <span>{isRefreshingGeo ? 'Detecting...' : 'Refresh GPS'}</span>
+        </button>
+      </div>
+
       {/* Worker Results List */}
       {filtered.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-3">
@@ -231,8 +317,9 @@ export const WorkerList: React.FC<WorkerListProps> = ({
                       <h4 className="font-bold text-slate-900 text-sm truncate">
                         {worker.name}
                       </h4>
-                      <span className="text-[11px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full shrink-0">
-                        {worker.distanceKm} km {t.away || 'away'}
+                      <span className="text-[11px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full shrink-0 flex items-center gap-1">
+                        <span>{worker.distanceKm} km {t.away || 'away'}</span>
+                        {worker.etaMins ? <span className="text-slate-400 font-normal">({worker.etaMins}m)</span> : null}
                       </span>
                     </div>
 

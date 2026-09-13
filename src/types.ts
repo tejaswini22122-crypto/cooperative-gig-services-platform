@@ -86,6 +86,8 @@ export interface Worker {
   totalReviews: number;
   completedJobs: number;
   distanceKm: number;
+  latitude?: number;
+  longitude?: number;
   etaMins: number;
   baseRatePerHour: number;
   isAvailable: boolean;
@@ -161,6 +163,8 @@ export interface Booking {
   customerName: string;
   customerPhone: string;
   customerAddress: string;
+  customerLatitude?: number;
+  customerLongitude?: number;
   city: 'Bengaluru' | 'Mysuru' | 'Hubballi' | 'Belagavi';
   workerId: string;
   workerName: string;

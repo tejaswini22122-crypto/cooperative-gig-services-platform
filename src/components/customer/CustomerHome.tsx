@@ -1,6 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { ServiceCategory, Worker, Booking, LanguageCode } from '../../types';
 import { TRANSLATIONS, getTranslatedServiceName, getTranslatedStatus } from '../../data/translations';
+import { locationService, Coordinates } from '../../services/locationService';
 import { IconRenderer } from '../common/IconRenderer';
 import { 
   Search, 
@@ -64,7 +65,30 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
 
   const popularServices = services.filter((s) => s.isPopular).slice(0, 8);
   const emergencyService = services.find((s) => s.id === 'srv-electrician') || services[0];
-  const nearbyWorkers = workers.slice(0, 6);
+
+  const [userCoords, setUserCoords] = useState<Coordinates | null>(locationService.getCachedLocation());
+
+  useEffect(() => {
+    locationService.getCurrentPosition().then((res) => {
+      if (res.coords) {
+        setUserCoords(res.coords);
+      }
+    }).catch(() => {});
+  }, []);
+
+  const sortedWorkers = useMemo(() => {
+    return workers.map((w) => {
+      const dynamicDist = locationService.calculateWorkerDistance(w, userCoords);
+      const dynamicEta = userCoords ? locationService.calculateETA(dynamicDist) : w.etaMins;
+      return {
+        ...w,
+        distanceKm: dynamicDist,
+        etaMins: dynamicEta,
+      };
+    }).sort((a, b) => a.distanceKm - b.distanceKm);
+  }, [workers, userCoords]);
+
+  const nearbyWorkers = sortedWorkers.slice(0, 6);
 
   const cleanQuery = searchQuery.trim().toLowerCase();
 
