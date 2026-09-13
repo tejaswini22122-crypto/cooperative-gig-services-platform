@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   HeartPulse, 
   Clock, 
@@ -12,6 +12,7 @@ import {
 import { WelfareClaim, CooperativeGrievance, LanguageCode } from '../../types';
 import { TRANSLATIONS } from '../../data/translations';
 import { MOCK_WELFARE_CLAIMS, MOCK_GRIEVANCES, MOCK_WORKERS } from '../../data/mockData';
+import { apiLayer } from '../../services/apiLayer';
 
 interface WelfareOfficerAppProps {
   currentLang: LanguageCode;
@@ -26,15 +27,35 @@ export const WelfareOfficerApp: React.FC<WelfareOfficerAppProps> = ({ currentLan
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
+  useEffect(() => {
+    apiLayer.getWelfareClaims().then((liveClaims) => {
+      if (liveClaims && liveClaims.length > 0) {
+        setClaims(liveClaims);
+        setSelectedClaim(liveClaims[0]);
+      }
+    });
+    apiLayer.getGrievances().then((liveGrievances) => {
+      if (liveGrievances && liveGrievances.length > 0) {
+        setGrievances(liveGrievances);
+      }
+    });
+  }, []);
+
   // Officer review action
-  const handleApproveClaim = (claimId: string) => {
+  const handleApproveClaim = async (claimId: string) => {
+    const claim = claims.find(c => c.id === claimId);
+    if (!claim) return;
+    const notes = `${claim.notes || ''} [Approved by Welfare Officer on ${new Date().toLocaleDateString('en-IN')}]`;
+    const approvedAmount = claim.requestedAmount;
+    const status: WelfareClaim['status'] = 'Approved & Disbursed';
+
     setClaims(prev => prev.map(c => {
       if (c.id === claimId) {
         return {
           ...c,
-          status: 'Approved & Disbursed',
-          approvedAmount: c.requestedAmount,
-          notes: `${c.notes || ''} [Approved by Welfare Officer on ${new Date().toLocaleDateString('en-IN')}]`,
+          status,
+          approvedAmount,
+          notes,
         };
       }
       return c;
@@ -42,23 +63,39 @@ export const WelfareOfficerApp: React.FC<WelfareOfficerAppProps> = ({ currentLan
     if (selectedClaim?.id === claimId) {
       setSelectedClaim(prev => prev ? {
         ...prev,
-        status: 'Approved & Disbursed',
-        approvedAmount: prev.requestedAmount
+        status,
+        approvedAmount,
+        notes
       } : null);
+    }
+
+    try {
+      await apiLayer.updateWelfareClaim(claimId, { status, approvedAmount, notes });
+    } catch (err) {
+      console.warn('[WelfareOfficerApp] Error persisting claim approval:', err);
     }
   };
 
-  const handleResolveGrievance = (grievanceId: string) => {
+  const handleResolveGrievance = async (grievanceId: string) => {
+    const status: CooperativeGrievance['status'] = 'resolved';
+    const resolutionNote = 'Resolved by Cooperative Grievance Officer with mutually agreeable solution.';
+
     setGrievances(prev => prev.map(g => {
       if (g.id === grievanceId) {
         return {
           ...g,
-          status: 'resolved',
-          resolutionNote: 'Resolved by Cooperative Grievance Officer with mutually agreeable solution.',
+          status,
+          resolutionNote,
         };
       }
       return g;
     }));
+
+    try {
+      await apiLayer.resolveGrievance(grievanceId, { status, resolutionNote });
+    } catch (err) {
+      console.warn('[WelfareOfficerApp] Error persisting grievance resolution:', err);
+    }
   };
 
   const filteredClaims = claims.filter(c => {

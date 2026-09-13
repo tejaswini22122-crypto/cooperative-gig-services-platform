@@ -1,7 +1,8 @@
 // Co-op Connect Unified API & Offline Abstraction Layer
 import { syncManager } from './syncManager';
 import { offlineStorage, DB_STORES } from './offlineStorage';
-import { Booking, Worker, ServiceCategory } from '../types';
+import { Booking, Worker, ServiceCategory, WelfareClaim, CooperativeGrievance } from '../types';
+import { MOCK_WELFARE_CLAIMS, MOCK_GRIEVANCES } from '../data/mockData';
 import { OfflineActionType, PendingPhotoUpload } from '../pwa/types';
 
 export interface CreateBookingParams {
@@ -712,6 +713,162 @@ export const apiLayer = {
     }
 
     return { success: true, isOffline: !isCurrentlyOnline };
+  },
+
+  // 16. Get Welfare Claims (with IndexedDB fallback)
+  async getWelfareClaims(): Promise<WelfareClaim[]> {
+    const isCurrentlyOnline = this.isOnline();
+
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch('/api/welfare/claims');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.claims && Array.isArray(data.claims) && data.claims.length > 0) {
+            // Cache in IndexedDB
+            for (const claim of data.claims) {
+              await offlineStorage.putOne(DB_STORES.WELFARE_SUMMARY, {
+                ...claim,
+                localId: `claim_${claim.id}`,
+                syncStatus: 'synced',
+                updatedAt: new Date().toISOString()
+              });
+            }
+            return data.claims;
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online getWelfareClaims failed, using local cache', err);
+      }
+    }
+
+    // Offline / fallback from IndexedDB
+    try {
+      const cached = await offlineStorage.getAll<any>(DB_STORES.WELFARE_SUMMARY);
+      const claims = cached.filter((item) => item.claimCode && item.workerName);
+      if (claims.length > 0) {
+        return claims;
+      }
+    } catch (e) {
+      console.warn('[apiLayer] IndexedDB claims read failed:', e);
+    }
+
+    return MOCK_WELFARE_CLAIMS;
+  },
+
+  // 17. Update / Approve Welfare Claim
+  async updateWelfareClaim(
+    claimId: string,
+    updates: Partial<WelfareClaim>
+  ): Promise<{ success: boolean; claim?: WelfareClaim; isOffline: boolean }> {
+    const isCurrentlyOnline = this.isOnline();
+    const timestamp = new Date().toISOString();
+
+    // Update in local IndexedDB
+    const cached = await offlineStorage.getOne<any>(DB_STORES.WELFARE_SUMMARY, `claim_${claimId}`);
+    const localClaim: WelfareClaim = {
+      ...(cached || MOCK_WELFARE_CLAIMS.find((c) => c.id === claimId) || { id: claimId }),
+      ...updates,
+    } as WelfareClaim;
+
+    await offlineStorage.putOne(DB_STORES.WELFARE_SUMMARY, {
+      ...localClaim,
+      localId: `claim_${claimId}`,
+      syncStatus: isCurrentlyOnline ? 'synced' : 'pending',
+      updatedAt: timestamp
+    });
+
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch(`/api/welfare/claims/${claimId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updates)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.claim) {
+            Object.assign(localClaim, data.claim);
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online updateWelfareClaim failed, queuing offline action', err);
+      }
+    } else {
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_claim_${claimId}_${Date.now()}`,
+        actionType: 'UPDATE_WELFARE_CLAIM',
+        relatedEntityId: claimId,
+        relatedEntityType: 'welfare',
+        payload: updates
+      });
+      await syncManager.notifyQueueChanged();
+    }
+
+    return { success: true, claim: localClaim, isOffline: !isCurrentlyOnline };
+  },
+
+  // 18. Get Grievances
+  async getGrievances(): Promise<CooperativeGrievance[]> {
+    const isCurrentlyOnline = this.isOnline();
+
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch('/api/welfare/grievances');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.grievances && Array.isArray(data.grievances) && data.grievances.length > 0) {
+            return data.grievances;
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online getGrievances failed, using mock fallback', err);
+      }
+    }
+
+    return MOCK_GRIEVANCES;
+  },
+
+  // 19. Resolve Grievance
+  async resolveGrievance(
+    grievanceId: string,
+    updates: Partial<CooperativeGrievance>
+  ): Promise<{ success: boolean; grievance?: CooperativeGrievance; isOffline: boolean }> {
+    const isCurrentlyOnline = this.isOnline();
+
+    let localGrievance: CooperativeGrievance = {
+      ...(MOCK_GRIEVANCES.find((g) => g.id === grievanceId) || { id: grievanceId }),
+      ...updates,
+    } as CooperativeGrievance;
+
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch(`/api/welfare/grievances/${grievanceId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updates)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.grievance) {
+            localGrievance = data.grievance;
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online resolveGrievance failed, queuing offline action', err);
+      }
+    } else {
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_grievance_${grievanceId}_${Date.now()}`,
+        actionType: 'RESOLVE_GRIEVANCE',
+        relatedEntityId: grievanceId,
+        relatedEntityType: 'welfare',
+        payload: updates
+      });
+      await syncManager.notifyQueueChanged();
+    }
+
+    return { success: true, grievance: localGrievance, isOffline: !isCurrentlyOnline };
   },
 
   // Image compressor helper

@@ -739,6 +739,336 @@ app.patch('/api/services/:id/rate', async (req, res) => {
   }
 });
 
+// -------------------------------------------------------------
+// WELFARE & GRIEVANCE MANAGEMENT (Phase 5 - Stage 2)
+// -------------------------------------------------------------
+
+function toClientWelfareClaim(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    claimCode: row.claim_code || row.claimCode,
+    workerId: row.worker_id || row.workerId,
+    workerName: row.worker_name || row.workerName,
+    cooperativeSociety: row.cooperative_society || row.cooperativeSociety,
+    claimType: row.claim_type || row.claimType,
+    requestedAmount: Number(row.requested_amount !== undefined ? row.requested_amount : row.requestedAmount) || 0,
+    approvedAmount: Number(row.approved_amount !== undefined ? row.approved_amount : row.approvedAmount) || 0,
+    submissionDate: row.submission_date || row.submissionDate,
+    status: row.status,
+    assignedOfficer: row.assigned_officer || row.assignedOfficer,
+    hospitalName: row.hospital_name || row.hospitalName,
+    notes: row.notes || ''
+  };
+}
+
+function toClientGrievance(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    bookingCode: row.booking_code || row.bookingCode,
+    complainantName: row.complainant_name || row.complainantName,
+    complainantType: row.complainant_type || row.complainantType,
+    cooperativeSociety: row.cooperative_society || row.cooperativeSociety,
+    issueCategory: row.issue_category || row.issueCategory,
+    description: row.description || '',
+    evidenceUrl: row.evidence_url || row.evidenceUrl,
+    status: row.status,
+    priority: row.priority || 'Medium',
+    createdAt: row.created_at || row.createdAt,
+    assignedOfficer: row.assigned_officer || row.assignedOfficer,
+    resolutionNote: row.resolution_note || row.resolutionNote || '',
+    customerResponse: row.customer_response || row.customerResponse || '',
+    workerResponse: row.worker_response || row.workerResponse || ''
+  };
+}
+
+let inMemoryClaims = [
+  {
+    id: 'clm-001',
+    claimCode: 'CLM-2026-4412',
+    workerId: 'w-ramesh-elec',
+    workerName: 'Ramesh Kumar',
+    cooperativeSociety: 'Bengaluru Electrical Labour Cooperative Society',
+    claimType: 'Children Education Scholarship',
+    requestedAmount: 15000,
+    approvedAmount: 15000,
+    submissionDate: '01 Mar 2026',
+    status: 'Approved & Disbursed',
+    assignedOfficer: 'K. R. Venkatesh (Welfare Trustee)',
+    notes: 'Merit scholarship awarded for daughter pursuing B.Sc. Nursing with 88% distinction in PU-II.'
+  },
+  {
+    id: 'clm-002',
+    claimCode: 'CLM-2026-4489',
+    workerId: 'w-abdul-plumb',
+    workerName: 'Abdul Rahman',
+    cooperativeSociety: 'Mysuru General Labour & Services Cooperative',
+    claimType: 'Hospitalization / Medical',
+    requestedAmount: 28000,
+    approvedAmount: 28000,
+    submissionDate: '24 Feb 2026',
+    status: 'Approved & Disbursed',
+    assignedOfficer: 'Dr. Padmavathi (Medical Board)',
+    hospitalName: 'Apollo BGS Hospital, Mysuru',
+    notes: 'Gallbladder laparoscopic surgery cashless reimbursement via cooperative health pool.'
+  },
+  {
+    id: 'clm-003',
+    claimCode: 'CLM-2026-4512',
+    workerId: 'w-sunita-clean',
+    workerName: 'Sunita Devi',
+    cooperativeSociety: 'Bengaluru Household Workers & Cleaners Society',
+    claimType: 'Accident Cover',
+    requestedAmount: 12000,
+    approvedAmount: 12000,
+    submissionDate: '04 Mar 2026',
+    status: 'Approved & Disbursed',
+    assignedOfficer: 'Shanti Mary',
+    hospitalName: 'St. John’s Medical College, Bengaluru',
+    notes: 'Ankle sprain during transit covered under zero-deductible cooperative group accident cover.'
+  },
+  {
+    id: 'clm-004',
+    claimCode: 'CLM-2026-4601',
+    workerId: 'w-mahesh-carp',
+    workerName: 'Mahesh Patil',
+    cooperativeSociety: 'Belagavi Skilled Workers & Artisans Society',
+    claimType: 'Emergency Hardship Loan',
+    requestedAmount: 20000,
+    approvedAmount: 20000,
+    submissionDate: '08 Mar 2026',
+    status: 'Under Review',
+    assignedOfficer: 'Vilas Kulkarni',
+    notes: '0% interest emergency working capital advance for workshop tool upgrade.'
+  },
+  {
+    id: 'clm-005',
+    claimCode: 'CLM-2026-4620',
+    workerId: 'w-lakshmi-care',
+    workerName: 'Lakshmi N',
+    cooperativeSociety: 'Bengaluru Care Workers & Nursing Cooperative',
+    claimType: 'Hospitalization / Medical',
+    requestedAmount: 18500,
+    approvedAmount: 0,
+    submissionDate: '10 Mar 2026',
+    status: 'Documents Verified',
+    assignedOfficer: 'M. S. Nagaraj',
+    hospitalName: 'Victoria Hospital, Bengaluru',
+    notes: 'Dependent mother cataract surgery discharge papers verified. Awaiting treasury disbursement.'
+  }
+];
+
+let inMemoryGrievances = [
+  {
+    id: 'grv-001',
+    bookingCode: 'COOP-2026-8801',
+    complainantName: 'Rohit Kulkarni',
+    complainantType: 'customer',
+    cooperativeSociety: 'Bengaluru Plumbers & Pipefitters Guild Cooperative',
+    issueCategory: 'Punctuality & Delay',
+    description: 'Worker arrived 45 minutes past the agreed morning slot due to outer ring road metro traffic.',
+    status: 'resolved',
+    priority: 'Medium',
+    createdAt: '10 Mar 2026',
+    assignedOfficer: 'Suresh Gowda (Grievance Officer)',
+    resolutionNote: 'Worker apologized, cooperative credited ₹75 loyalty coupon to customer wallet, warning issued to worker dispatcher.'
+  },
+  {
+    id: 'grv-002',
+    bookingCode: 'COOP-2026-8914',
+    complainantName: 'Ramesh Kumar',
+    complainantType: 'worker',
+    cooperativeSociety: 'Bengaluru Electrical Labour Cooperative Society',
+    issueCategory: 'Pricing Dispute',
+    description: 'Customer refused to pay for additional 30m heavy-gauge copper wiring purchased on-site.',
+    status: 'under_review',
+    priority: 'High',
+    createdAt: '11 Mar 2026',
+    assignedOfficer: 'Geetha Bai (Legal Mediator)',
+    resolutionNote: ''
+  },
+  {
+    id: 'grv-003',
+    bookingCode: 'WO-GF-2026-001',
+    complainantName: 'Greenfield Apartment Association',
+    complainantType: 'institution',
+    cooperativeSociety: 'South Bengaluru Labour & Artisans Cooperative',
+    issueCategory: 'Workmanship Rework',
+    description: 'Block C overhead tank pressure pump seal leaking slightly after overhaul.',
+    status: 'open',
+    priority: 'High',
+    createdAt: '12 Mar 2026',
+    assignedOfficer: 'R. K. Nair (Quality Inspector)',
+    resolutionNote: ''
+  }
+];
+
+// 12. GET WELFARE CLAIMS
+app.get('/api/welfare/claims', async (req, res) => {
+  try {
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('welfare_claims')
+        .select('*')
+        .order('id');
+      if (!error && data && data.length > 0) {
+        return res.json({
+          success: true,
+          count: data.length,
+          claims: data.map(toClientWelfareClaim),
+          source: 'supabase'
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('[GET /api/welfare/claims] Supabase read fallback to inMemory:', err.message);
+  }
+  res.json({
+    success: true,
+    count: inMemoryClaims.length,
+    claims: inMemoryClaims,
+    source: 'cache'
+  });
+});
+
+// 13. PATCH UPDATE WELFARE CLAIM (Approve / Reject / Update Notes)
+app.patch('/api/welfare/claims/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, approvedAmount, notes, assignedOfficer } = req.body;
+
+    let updatedClaim = null;
+    const idx = inMemoryClaims.findIndex(c => c.id === id);
+    if (idx !== -1) {
+      if (status !== undefined) inMemoryClaims[idx].status = status;
+      if (approvedAmount !== undefined) inMemoryClaims[idx].approvedAmount = Number(approvedAmount);
+      if (notes !== undefined) inMemoryClaims[idx].notes = notes;
+      if (assignedOfficer !== undefined) inMemoryClaims[idx].assignedOfficer = assignedOfficer;
+      updatedClaim = { ...inMemoryClaims[idx] };
+    }
+
+    if (supabase) {
+      try {
+        const updates = {};
+        if (status !== undefined) updates.status = status;
+        if (approvedAmount !== undefined) updates.approved_amount = approvedAmount;
+        if (notes !== undefined) updates.notes = notes;
+        if (assignedOfficer !== undefined) updates.assigned_officer = assignedOfficer;
+        updates.updated_at = new Date().toISOString();
+
+        const { data, error } = await supabase
+          .from('welfare_claims')
+          .update(updates)
+          .eq('id', id)
+          .select('*')
+          .single();
+
+        if (!error && data) {
+          updatedClaim = toClientWelfareClaim(data);
+        }
+      } catch (e) {
+        // Continue with in-memory update
+      }
+    }
+
+    if (!updatedClaim) {
+      return res.status(404).json({ success: false, message: 'Welfare claim not found' });
+    }
+
+    console.log(`[PATCH /api/welfare/claims/:id] Updated claim ${id} to "${updatedClaim.status}"`);
+
+    res.json({
+      success: true,
+      claim: updatedClaim
+    });
+  } catch (err) {
+    console.error('[PATCH /api/welfare/claims/:id] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 14. GET GRIEVANCES
+app.get('/api/welfare/grievances', async (req, res) => {
+  try {
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('grievances')
+        .select('*')
+        .order('id');
+      if (!error && data && data.length > 0) {
+        return res.json({
+          success: true,
+          count: data.length,
+          grievances: data.map(toClientGrievance),
+          source: 'supabase'
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('[GET /api/welfare/grievances] Supabase read fallback to inMemory:', err.message);
+  }
+  res.json({
+    success: true,
+    count: inMemoryGrievances.length,
+    grievances: inMemoryGrievances,
+    source: 'cache'
+  });
+});
+
+// 15. PATCH RESOLVE / UPDATE GRIEVANCE
+app.patch('/api/welfare/grievances/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, resolutionNote, assignedOfficer } = req.body;
+
+    let updatedGrievance = null;
+    const idx = inMemoryGrievances.findIndex(g => g.id === id);
+    if (idx !== -1) {
+      if (status !== undefined) inMemoryGrievances[idx].status = status;
+      if (resolutionNote !== undefined) inMemoryGrievances[idx].resolutionNote = resolutionNote;
+      if (assignedOfficer !== undefined) inMemoryGrievances[idx].assignedOfficer = assignedOfficer;
+      updatedGrievance = { ...inMemoryGrievances[idx] };
+    }
+
+    if (supabase) {
+      try {
+        const updates = {};
+        if (status !== undefined) updates.status = status;
+        if (resolutionNote !== undefined) updates.resolution_note = resolutionNote;
+        if (assignedOfficer !== undefined) updates.assigned_officer = assignedOfficer;
+
+        const { data, error } = await supabase
+          .from('grievances')
+          .update(updates)
+          .eq('id', id)
+          .select('*')
+          .single();
+
+        if (!error && data) {
+          updatedGrievance = toClientGrievance(data);
+        }
+      } catch (e) {
+        // Continue with in-memory update
+      }
+    }
+
+    if (!updatedGrievance) {
+      return res.status(404).json({ success: false, message: 'Grievance not found' });
+    }
+
+    console.log(`[PATCH /api/welfare/grievances/:id] Updated grievance ${id} to "${updatedGrievance.status}"`);
+
+    res.json({
+      success: true,
+      grievance: updatedGrievance
+    });
+  } catch (err) {
+    console.error('[PATCH /api/welfare/grievances/:id] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // Start Server
 const PORT = process.env.PORT || 5000;
 

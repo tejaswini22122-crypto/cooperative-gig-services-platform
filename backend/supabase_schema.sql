@@ -362,3 +362,63 @@ INSERT INTO bookings (
   'UPI',
   '{"confirmedAt": "28 Aug 2026, 01:15 PM"}'::jsonb
 );
+
+-- 8. WELFARE CLAIMS TABLE
+CREATE TABLE IF NOT EXISTS welfare_claims (
+  id TEXT PRIMARY KEY,
+  claim_code TEXT NOT NULL UNIQUE,
+  worker_id TEXT NOT NULL,
+  worker_name TEXT NOT NULL,
+  cooperative_society TEXT NOT NULL,
+  claim_type TEXT NOT NULL,
+  requested_amount NUMERIC NOT NULL,
+  approved_amount NUMERIC DEFAULT 0,
+  submission_date TEXT NOT NULL,
+  status TEXT DEFAULT 'Under Review',
+  assigned_officer TEXT NOT NULL,
+  hospital_name TEXT,
+  notes TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 9. GRIEVANCES TABLE
+CREATE TABLE IF NOT EXISTS grievances (
+  id TEXT PRIMARY KEY,
+  booking_code TEXT NOT NULL,
+  complainant_name TEXT NOT NULL,
+  complainant_type TEXT NOT NULL,
+  cooperative_society TEXT NOT NULL,
+  issue_category TEXT NOT NULL,
+  description TEXT NOT NULL,
+  evidence_url TEXT,
+  status TEXT DEFAULT 'open',
+  priority TEXT DEFAULT 'Medium',
+  created_at TEXT NOT NULL,
+  assigned_officer TEXT NOT NULL,
+  resolution_note TEXT,
+  customer_response TEXT,
+  worker_response TEXT
+);
+
+-- SEED WELFARE CLAIMS
+INSERT INTO welfare_claims (id, claim_code, worker_id, worker_name, cooperative_society, claim_type, requested_amount, approved_amount, submission_date, status, assigned_officer, notes)
+VALUES
+  ('clm-001', 'CLM-2026-4412', 'w-ramesh-elec', 'Ramesh Kumar', 'Bengaluru Electrical Labour Cooperative Society', 'Children Education Scholarship', 15000, 15000, '01 Mar 2026', 'Approved & Disbursed', 'K. R. Venkatesh (Welfare Trustee)', 'Merit scholarship awarded for daughter pursuing B.Sc. Nursing with 88% distinction in PU-II.')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO welfare_claims (id, claim_code, worker_id, worker_name, cooperative_society, claim_type, requested_amount, approved_amount, submission_date, status, assigned_officer, hospital_name, notes)
+VALUES
+  ('clm-002', 'CLM-2026-4489', 'w-abdul-plumb', 'Abdul Rahman', 'Mysuru General Labour & Services Cooperative', 'Hospitalization / Medical', 28000, 28000, '24 Feb 2026', 'Approved & Disbursed', 'Dr. Padmavathi (Medical Board)', 'Apollo BGS Hospital, Mysuru', 'Gallbladder laparoscopic surgery cashless reimbursement via cooperative health pool.'),
+  ('clm-003', 'CLM-2026-4512', 'w-sunita-clean', 'Sunita Devi', 'Bengaluru Household Workers & Cleaners Society', 'Accident Cover', 12000, 12000, '04 Mar 2026', 'Approved & Disbursed', 'Shanti Mary', 'St. John’s Medical College, Bengaluru', 'Ankle sprain during transit covered under zero-deductible cooperative group accident cover.'),
+  ('clm-004', 'CLM-2026-4601', 'w-mahesh-carp', 'Mahesh Patil', 'Belagavi Skilled Workers & Artisans Society', 'Emergency Hardship Loan', 20000, 20000, '08 Mar 2026', 'Under Review', 'Vilas Kulkarni', NULL, '0% interest emergency working capital advance for workshop tool upgrade.'),
+  ('clm-005', 'CLM-2026-4620', 'w-lakshmi-care', 'Lakshmi N', 'Bengaluru Care Workers & Nursing Cooperative', 'Hospitalization / Medical', 18500, 0, '10 Mar 2026', 'Documents Verified', 'M. S. Nagaraj', 'Victoria Hospital, Bengaluru', 'Dependent mother cataract surgery discharge papers verified. Awaiting treasury disbursement.')
+ON CONFLICT (id) DO NOTHING;
+
+-- SEED GRIEVANCES
+INSERT INTO grievances (id, booking_code, complainant_name, complainant_type, cooperative_society, issue_category, description, status, priority, created_at, assigned_officer, resolution_note)
+VALUES
+  ('grv-001', 'COOP-2026-8801', 'Rohit Kulkarni', 'customer', 'Bengaluru Plumbers & Pipefitters Guild Cooperative', 'Punctuality & Delay', 'Worker arrived 45 minutes past the agreed morning slot due to outer ring road metro traffic.', 'resolved', 'Medium', '10 Mar 2026', 'Suresh Gowda (Grievance Officer)', 'Worker apologized, cooperative credited ₹75 loyalty coupon to customer wallet, warning issued to worker dispatcher.'),
+  ('grv-002', 'COOP-2026-8914', 'Ramesh Kumar', 'worker', 'Bengaluru Electrical Labour Cooperative Society', 'Pricing Dispute', 'Customer refused to pay for additional 30m heavy-gauge copper wiring purchased on-site.', 'under_review', 'High', '11 Mar 2026', 'Geetha Bai (Legal Mediator)', ''),
+  ('grv-003', 'WO-GF-2026-001', 'Greenfield Apartment Association', 'institution', 'South Bengaluru Labour & Artisans Cooperative', 'Workmanship Rework', 'Block C overhead tank pressure pump seal leaking slightly after overhaul.', 'open', 'High', '12 Mar 2026', 'R. K. Nair (Quality Inspector)', '')
+ON CONFLICT (id) DO NOTHING;

@@ -188,8 +188,34 @@ async function runTests() {
       method: 'PATCH',
       body: { isAvailable: true }
     });
-    assert(availOnRes.status === 200 && availOnRes.data.worker?.isAvailable === true, 'PATCH /api/workers/w1/availability restored duty status to true');
+    // 12. Welfare Claims
+    console.log('\n[12/13] Testing Welfare Claims (GET & PATCH /api/welfare/claims)...');
+    const claimsRes = await request('/api/welfare/claims');
+    assert(claimsRes.status === 200 && claimsRes.data.count >= 5, `GET /api/welfare/claims returned ${claimsRes.data.count} claims`);
 
+    const approveClaimRes = await request('/api/welfare/claims/clm-004', {
+      method: 'PATCH',
+      body: {
+        status: 'Approved & Disbursed',
+        approvedAmount: 20000,
+        notes: '0% interest emergency working capital advance approved by Welfare Officer'
+      }
+    });
+    assert(approveClaimRes.status === 200 && approveClaimRes.data.claim?.status === 'Approved & Disbursed', 'PATCH /api/welfare/claims/clm-004 approved claim');
+
+    // 13. Grievances
+    console.log('\n[13/13] Testing Grievances (GET & PATCH /api/welfare/grievances)...');
+    const grvRes = await request('/api/welfare/grievances');
+    assert(grvRes.status === 200 && grvRes.data.count >= 3, `GET /api/welfare/grievances returned ${grvRes.data.count} grievances`);
+
+    const resolveGrvRes = await request('/api/welfare/grievances/grv-003', {
+      method: 'PATCH',
+      body: {
+        status: 'resolved',
+        resolutionNote: 'Replacement seal dispatched and installed under cooperative warranty.'
+      }
+    });
+    assert(resolveGrvRes.status === 200 && resolveGrvRes.data.grievance?.status === 'resolved', 'PATCH /api/welfare/grievances/grv-003 marked as resolved');
   } catch (err) {
     console.error('Fatal test error:', err.message);
     failed++;

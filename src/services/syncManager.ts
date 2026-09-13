@@ -411,6 +411,31 @@ class SyncManager {
         service.syncStatus = 'synced';
         await offlineStorage.putOne(DB_STORES.SERVICE_CATEGORIES, service);
       }
+    } else if (actionType === 'UPDATE_WELFARE_CLAIM') {
+      try {
+        await fetch(`/api/welfare/claims/${relatedEntityId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } catch (err) {
+        console.warn('[SyncManager] UPDATE_WELFARE_CLAIM sync to server failed', err);
+      }
+      const cached = await offlineStorage.getOne<any>(DB_STORES.WELFARE_SUMMARY, `claim_${relatedEntityId}`);
+      if (cached) {
+        cached.syncStatus = 'synced';
+        await offlineStorage.putOne(DB_STORES.WELFARE_SUMMARY, cached);
+      }
+    } else if (actionType === 'RESOLVE_GRIEVANCE') {
+      try {
+        await fetch(`/api/welfare/grievances/${relatedEntityId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } catch (err) {
+        console.warn('[SyncManager] RESOLVE_GRIEVANCE sync to server failed', err);
+      }
     }
   }
 }
