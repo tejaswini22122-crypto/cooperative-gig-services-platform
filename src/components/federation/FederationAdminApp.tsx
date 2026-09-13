@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Landmark, 
   Sparkles, 
@@ -18,9 +18,9 @@ import {
 import { TRANSLATIONS } from '../../data/translations';
 import { 
   MOCK_COOPERATIVE_SOCIETIES, 
-  MOCK_DEMAND_PREDICTIONS, 
   MOCK_TRAINING_COURSES 
 } from '../../data/mockData';
+import { apiLayer } from '../../services/apiLayer';
 
 interface FederationAdminAppProps {
   currentLang: LanguageCode;
@@ -29,19 +29,32 @@ interface FederationAdminAppProps {
 export const FederationAdminApp: React.FC<FederationAdminAppProps> = ({ currentLang }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
   const [societies] = useState<CooperativeSociety[]>(MOCK_COOPERATIVE_SOCIETIES);
-  const [predictions, setPredictions] = useState<AIDemandPrediction[]>(MOCK_DEMAND_PREDICTIONS);
+  const [predictions, setPredictions] = useState<AIDemandPrediction[]>([]);
   const [courses] = useState<TrainingCourse[]>(MOCK_TRAINING_COURSES);
   const [activeTab, setActiveTab] = useState<'overview' | 'societies' | 'demand_ai' | 'service_map' | 'training' | 'governance'>('overview');
   const [selectedCity, setSelectedCity] = useState<'All' | 'Bengaluru' | 'Mysuru' | 'Hubballi' | 'Belagavi'>('All');
+
+  useEffect(() => {
+    let isMounted = true;
+    apiLayer.getDemandForecast().then(res => {
+      if (isMounted && res.forecasts && res.forecasts.length > 0) {
+        setPredictions(res.forecasts);
+      }
+    }).catch(err => {
+      console.warn('[FederationAdminApp] Failed to load forecasts:', err);
+    });
+    return () => { isMounted = false; };
+  }, []);
 
   // Handle AI allocation action
   const handleTriggerRebalance = (predId: string) => {
     setPredictions(prev => prev.map(p => {
       if (p.id === predId) {
+        const count = p.recommendedWorkerAllocation ?? p.recommendedAllocation ?? 1;
         return {
           ...p,
           actionStatus: 'balanced',
-          reason: `${p.reason} [Federation dynamic rebalancing order dispatched to regional cooperative dispatch hubs]`,
+          reason: `${p.reason || p.reasoning} [Federation dynamic rebalancing order dispatched: ${count} certified artisans mobilized to ${p.zone}]`,
         };
       }
       return p;
@@ -279,7 +292,7 @@ export const FederationAdminApp: React.FC<FederationAdminAppProps> = ({ currentL
                     onClick={() => setActiveTab('demand_ai')}
                     className="font-bold underline hover:text-white cursor-pointer"
                   >
-                    View 4 Forecasts
+                    View {predictions.length} Forecasts
                   </button>
                 </div>
               </div>
@@ -321,52 +334,62 @@ export const FederationAdminApp: React.FC<FederationAdminAppProps> = ({ currentL
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-              {predictions.map(pred => (
-                <div
-                  key={pred.id}
-                  className={`p-5 rounded-2xl border transition-all space-y-3 ${
-                    pred.predictedDemandIndex === 'Very High'
-                      ? 'border-amber-300 bg-amber-50/40'
-                      : 'border-slate-200 bg-slate-50/50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-xs px-2.5 py-0.5 rounded-full bg-slate-900 text-white font-mono">
-                        {pred.timeHorizon}
-                      </span>
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                        pred.predictedDemandIndex === 'Very High' ? 'bg-rose-100 text-rose-800' :
-                        pred.predictedDemandIndex === 'High' ? 'bg-amber-100 text-amber-800' :
-                        'bg-blue-100 text-blue-800'
-                      }`}>
-                        {pred.predictedDemandIndex} Demand
-                      </span>
-                    </div>
-                    <span className="text-xs font-semibold text-slate-600">{pred.city}</span>
-                  </div>
+              {predictions.map(pred => {
+                const isVeryHigh = (pred.predictedDemandIndex || pred.demandLevel) === 'Very High';
+                const isHigh = (pred.predictedDemandIndex || pred.demandLevel) === 'High';
+                const demandLabel = pred.predictedDemandIndex || pred.demandLevel || 'Normal';
+                const currentWorkers = pred.currentWorkersAvailable ?? pred.availableWorkers ?? 0;
+                const neededWorkers = pred.recommendedWorkerAllocation ?? pred.recommendedAllocation ?? 0;
+                const shortage = pred.skillShortageCount ?? pred.shortage ?? 0;
 
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-sm">{pred.serviceCategory}</h3>
-                    <p className="text-xs text-slate-500 font-medium">{pred.zone}</p>
-                  </div>
+                return (
+                  <div
+                    key={pred.id}
+                    className={`p-5 rounded-2xl border transition-all space-y-3 ${
+                      isVeryHigh
+                        ? 'border-amber-300 bg-amber-50/40'
+                        : 'border-slate-200 bg-slate-50/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-xs px-2.5 py-0.5 rounded-full bg-slate-900 text-white font-mono">
+                          {pred.timeHorizon}
+                        </span>
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                          isVeryHigh ? 'bg-rose-100 text-rose-800' :
+                          isHigh ? 'bg-amber-100 text-amber-800' :
+                          'bg-blue-100 text-blue-800'
+                        }`}>
+                          {demandLabel} Demand
+                        </span>
+                      </div>
+                      <span className="text-xs font-semibold text-slate-600">{pred.city}</span>
+                    </div>
 
-                  <p className="text-xs text-slate-700 leading-relaxed">{pred.reason}</p>
+                    <div>
+                      <h3 className="font-bold text-slate-900 text-sm">{pred.serviceCategory || pred.service}</h3>
+                      <p className="text-xs text-slate-500 font-medium">{pred.zone}</p>
+                    </div>
 
-                  <div className="grid grid-cols-3 gap-2 bg-white p-3 rounded-xl border border-slate-200 text-center text-xs">
-                    <div>
-                      <div className="text-slate-400 text-[10px] uppercase font-bold">Current Supply</div>
-                      <div className="text-sm font-bold text-slate-800">{pred.currentWorkersAvailable}</div>
+                    <p className="text-xs text-slate-700 leading-relaxed">{pred.reason || pred.reasoning}</p>
+
+                    <div className="grid grid-cols-3 gap-2 bg-white p-3 rounded-xl border border-slate-200 text-center text-xs">
+                      <div>
+                        <div className="text-slate-400 text-[10px] uppercase font-bold">Current Supply</div>
+                        <div className="text-sm font-bold text-slate-800">{currentWorkers}</div>
+                      </div>
+                      <div>
+                        <div className="text-slate-400 text-[10px] uppercase font-bold">Predicted Need</div>
+                        <div className="text-sm font-bold text-amber-600">{neededWorkers}</div>
+                      </div>
+                      <div>
+                        <div className="text-slate-400 text-[10px] uppercase font-bold">Shortage</div>
+                        <div className="text-sm font-bold text-rose-600">
+                          {shortage > 0 ? `+${shortage}` : 'Balanced'}
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <div className="text-slate-400 text-[10px] uppercase font-bold">Predicted Need</div>
-                      <div className="text-sm font-bold text-amber-600">{pred.recommendedWorkerAllocation}</div>
-                    </div>
-                    <div>
-                      <div className="text-slate-400 text-[10px] uppercase font-bold">Shortage</div>
-                      <div className="text-sm font-bold text-rose-600">+{pred.skillShortageCount}</div>
-                    </div>
-                  </div>
 
                   <div className="p-3 rounded-xl bg-blue-50 border border-blue-100 text-xs text-blue-900 space-y-1">
                     <span className="font-bold block">Action Recommendation:</span>
@@ -389,7 +412,8 @@ export const FederationAdminApp: React.FC<FederationAdminAppProps> = ({ currentL
                     )}
                   </div>
                 </div>
-              ))}
+              );
+            })}
             </div>
           </div>
         )}

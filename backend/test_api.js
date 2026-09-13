@@ -379,6 +379,41 @@ async function runTests() {
       status: 'confirmed'
     };
     assert(offlineDraftBooking.customerLatitude === 12.9352 && offlineDraftBooking.syncStatus === 'pending', 'Offline booking compatibility preserves GPS in local queue');
+
+    // 21. AI Demand Forecasting & Workforce Allocation
+    console.log('\n[21/21] Testing AI Demand Forecasting & Workforce Allocation...');
+    const aiForecastRes = await request('/api/ai/demand-forecast');
+    assert(
+      aiForecastRes.status === 200 && aiForecastRes.data.success && Array.isArray(aiForecastRes.data.forecasts) && aiForecastRes.data.forecasts.length >= 4,
+      `GET /api/ai/demand-forecast returned ${aiForecastRes.data.forecasts?.length} service forecasts`
+    );
+
+    const firstForecast = aiForecastRes.data.forecasts?.[0];
+    const hasRequiredFields = Boolean(
+      firstForecast &&
+      firstForecast.service &&
+      firstForecast.zone &&
+      typeof firstForecast.currentDemand === 'number' &&
+      typeof firstForecast.predictedDemand === 'number' &&
+      typeof firstForecast.availableWorkers === 'number' &&
+      typeof firstForecast.shortage === 'number' &&
+      typeof firstForecast.recommendedAllocation === 'number' &&
+      firstForecast.confidence &&
+      firstForecast.reasoning
+    );
+    assert(
+      hasRequiredFields,
+      'Forecast item includes service, zone, current demand, predicted demand, available workers, shortage, recommended allocation, confidence, and reasoning',
+      firstForecast
+    );
+
+    // Filter by service
+    const filteredAiRes = await request('/api/ai/demand-forecast?service=Plumber');
+    const allArePlumbers = filteredAiRes.data.forecasts?.every(f => f.service.toLowerCase().includes('plumb'));
+    assert(
+      filteredAiRes.status === 200 && filteredAiRes.data.forecasts?.length >= 1 && allArePlumbers,
+      'GET /api/ai/demand-forecast?service=Plumber filters correctly by trade category'
+    );
   } catch (err) {
     console.error('Fatal test error:', err.message);
     failed++;

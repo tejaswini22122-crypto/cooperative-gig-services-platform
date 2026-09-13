@@ -1,8 +1,8 @@
 // Co-op Connect Unified API & Offline Abstraction Layer
 import { syncManager } from './syncManager';
 import { offlineStorage, DB_STORES } from './offlineStorage';
-import { Booking, Worker, ServiceCategory, WelfareClaim, CooperativeGrievance, InstitutionalWorkOrder } from '../types';
-import { MOCK_WELFARE_CLAIMS, MOCK_GRIEVANCES, MOCK_INSTITUTIONS } from '../data/mockData';
+import { Booking, Worker, ServiceCategory, WelfareClaim, CooperativeGrievance, InstitutionalWorkOrder, AIDemandPrediction } from '../types';
+import { MOCK_WELFARE_CLAIMS, MOCK_GRIEVANCES, MOCK_INSTITUTIONS, MOCK_DEMAND_PREDICTIONS } from '../data/mockData';
 import { OfflineActionType, PendingPhotoUpload } from '../pwa/types';
 
 export interface CreateBookingParams {
@@ -963,6 +963,89 @@ export const apiLayer = {
     }
 
     return { success: true, order: localOrder, isOffline: !isCurrentlyOnline };
+  },
+
+  // 19. Get AI Demand Forecast & Dynamic Workforce Allocation
+  async getDemandForecast(options?: { service?: string; city?: string }): Promise<{
+    success: boolean;
+    forecasts: AIDemandPrediction[];
+    isOffline: boolean;
+    method?: string;
+    horizon?: string;
+  }> {
+    const isCurrentlyOnline = this.isOnline();
+    const queryParams = new URLSearchParams();
+    if (options?.service && options.service !== 'All') {
+      queryParams.set('service', options.service);
+    }
+    if (options?.city && options.city !== 'All') {
+      queryParams.set('city', options.city);
+    }
+    const queryString = queryParams.toString() ? `?${queryParams.toString()}` : '';
+
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch(`/api/ai/demand-forecast${queryString}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && Array.isArray(data.forecasts) && data.forecasts.length > 0) {
+            // Cache in IndexedDB app settings for offline use
+            try {
+              await offlineStorage.putOne(DB_STORES.APP_SETTINGS, {
+                localId: `demand_forecasts_${options?.service || 'all'}_${options?.city || 'all'}`,
+                forecasts: data.forecasts,
+                updatedAt: new Date().toISOString()
+              });
+            } catch (cacheErr) {
+              console.warn('[apiLayer] Error caching demand forecasts:', cacheErr);
+            }
+            return {
+              success: true,
+              forecasts: data.forecasts,
+              isOffline: false,
+              method: data.method,
+              horizon: data.horizon
+            };
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online getDemandForecast failed, falling back to cache:', err);
+      }
+    }
+
+    // Offline / fallback from IndexedDB cache
+    try {
+      const cached = await offlineStorage.getOne<any>(
+        DB_STORES.APP_SETTINGS,
+        `demand_forecasts_${options?.service || 'all'}_${options?.city || 'all'}`
+      );
+      if (cached && Array.isArray(cached.forecasts) && cached.forecasts.length > 0) {
+        return {
+          success: true,
+          forecasts: cached.forecasts,
+          isOffline: true
+        };
+      }
+    } catch (e) {
+      console.warn('[apiLayer] IndexedDB read failed for demand forecasts:', e);
+    }
+
+    // Static baseline fallback
+    let fallback = [...MOCK_DEMAND_PREDICTIONS];
+    if (options?.service && options.service !== 'All') {
+      const s = options.service.toLowerCase();
+      fallback = fallback.filter(f => (f.serviceCategory || f.service || '').toLowerCase().includes(s));
+    }
+    if (options?.city && options.city !== 'All') {
+      const c = options.city.toLowerCase();
+      fallback = fallback.filter(f => f.city.toLowerCase() === c);
+    }
+
+    return {
+      success: true,
+      forecasts: fallback,
+      isOffline: true
+    };
   },
 
   // Image compressor helper

@@ -17,6 +17,7 @@ dns.lookup = function(hostname, options, callback) {
 
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 const { supabase, isConfigured, testConnection } = require('./supabaseClient');
+const { computeDemandForecast } = require('./aiService');
 
 const app = express();
 
@@ -1387,6 +1388,75 @@ app.post('/api/institutional/orders', async (req, res) => {
     });
   } catch (err) {
     console.error('[POST /api/institutional/orders] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 18. GET AI DEMAND FORECAST & WORKFORCE ALLOCATION
+app.get('/api/ai/demand-forecast', async (req, res) => {
+  try {
+    let bookings = [];
+    let workers = [];
+
+    // Query live Supabase database if connected
+    if (supabase) {
+      try {
+        const [bRes, wRes] = await Promise.all([
+          supabase.from('bookings').select('*').order('created_at', { ascending: false }).limit(200),
+          supabase.from('workers').select('*').order('rating', { ascending: false })
+        ]);
+        if (!bRes.error && bRes.data && bRes.data.length > 0) {
+          bookings = bRes.data.map(toClientBooking);
+        }
+        if (!wRes.error && wRes.data && wRes.data.length > 0) {
+          workers = wRes.data.map(toClientWorker);
+        }
+      } catch (fetchErr) {
+        console.warn('[GET /api/ai/demand-forecast] Supabase query fallback:', fetchErr.message);
+      }
+    }
+
+    // Transparent statistical baseline fallback if database has 0 workers
+    if (workers.length === 0) {
+      workers = [
+        { id: 'w1', name: 'Ramesh Kumar', primarySkill: 'Electrician', city: 'Bengaluru', isAvailable: true, latitude: 12.9982, longitude: 77.5530 },
+        { id: 'w2', name: 'Sunita Devi', primarySkill: 'Deep Cleaner', city: 'Bengaluru', isAvailable: true, latitude: 12.9352, longitude: 77.6245 },
+        { id: 'w3', name: 'Abdul Rahman', primarySkill: 'Plumber', city: 'Mysuru', isAvailable: true, latitude: 12.3051, longitude: 76.6341 },
+        { id: 'w4', name: 'Lakshmi N', primarySkill: 'Caregiver & Nursing Attendant', city: 'Bengaluru', isAvailable: true, latitude: 12.9784, longitude: 77.6408 },
+        { id: 'w5', name: 'Mahesh Patil', primarySkill: 'Carpenter', city: 'Belagavi', isAvailable: true, latitude: 15.8360, longitude: 74.5098 },
+        { id: 'w6', name: 'Suresh Gowda', primarySkill: 'AC & Cooling Technician', city: 'Bengaluru', isAvailable: true, latitude: 12.9121, longitude: 77.6446 }
+      ];
+    }
+
+    // Compute demand forecasts & workforce mobilization allocations
+    const forecasts = computeDemandForecast(bookings, workers);
+
+    // Optional query filtering by service or city
+    let results = forecasts;
+    if (req.query.service) {
+      const qService = String(req.query.service).toLowerCase();
+      results = results.filter(f => f.service.toLowerCase().includes(qService));
+    }
+    if (req.query.city) {
+      const qCity = String(req.query.city).toLowerCase();
+      results = results.filter(f => f.city.toLowerCase() === qCity);
+    }
+
+    console.log(`[GET /api/ai/demand-forecast] Computed ${results.length} cooperative workforce allocation forecasts (${bookings.length} historical bookings, ${workers.length} workers)`);
+
+    res.json({
+      success: true,
+      count: results.length,
+      horizon: 'Next 24-48h',
+      method: 'Transparent statistical trend & historical booking velocity model',
+      dataSample: {
+        analyzedBookings: bookings.length,
+        activeWorkers: workers.length
+      },
+      forecasts: results
+    });
+  } catch (err) {
+    console.error('[GET /api/ai/demand-forecast] Error:', err.message);
     res.status(500).json({ success: false, message: err.message });
   }
 });
