@@ -1,8 +1,8 @@
 // Co-op Connect Unified API & Offline Abstraction Layer
 import { syncManager } from './syncManager';
 import { offlineStorage, DB_STORES } from './offlineStorage';
-import { Booking, Worker, ServiceCategory, WelfareClaim, CooperativeGrievance, InstitutionalWorkOrder, AIDemandPrediction } from '../types';
-import { MOCK_WELFARE_CLAIMS, MOCK_GRIEVANCES, MOCK_INSTITUTIONS, MOCK_DEMAND_PREDICTIONS } from '../data/mockData';
+import { Booking, Worker, ServiceCategory, WelfareClaim, CooperativeGrievance, InstitutionalWorkOrder, AIDemandPrediction, CooperativeSociety, TrainingCourse } from '../types';
+import { MOCK_WELFARE_CLAIMS, MOCK_GRIEVANCES, MOCK_INSTITUTIONS, MOCK_DEMAND_PREDICTIONS, MOCK_COOPERATIVE_SOCIETIES, MOCK_TRAINING_COURSES } from '../data/mockData';
 import { OfflineActionType, PendingPhotoUpload } from '../pwa/types';
 
 export interface CreateBookingParams {
@@ -1053,6 +1053,111 @@ export const apiLayer = {
       forecasts: fallback,
       isOffline: true
     };
+  },
+
+  // 21. Get Cooperative Societies (Federation Dashboard)
+  async getCooperativeSocieties(city?: string): Promise<CooperativeSociety[]> {
+    const isCurrentlyOnline = this.isOnline();
+
+    if (isCurrentlyOnline) {
+      try {
+        const queryParams = city && city !== 'All' ? `?city=${encodeURIComponent(city)}` : '';
+        const res = await fetch(`/api/federation/societies${queryParams}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.societies && Array.isArray(data.societies) && data.societies.length > 0) {
+            // Cache in IndexedDB APP_SETTINGS
+            try {
+              await offlineStorage.putOne(DB_STORES.APP_SETTINGS, {
+                localId: `federation_societies_${city || 'All'}`,
+                societies: data.societies,
+                updatedAt: new Date().toISOString()
+              });
+            } catch (cacheErr) {
+              console.warn('[apiLayer] Error caching federation societies:', cacheErr);
+            }
+            return data.societies;
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online getCooperativeSocieties failed, using local cache', err);
+      }
+    }
+
+    // Offline / fallback from IndexedDB
+    try {
+      const cached = await offlineStorage.getOne<any>(
+        DB_STORES.APP_SETTINGS,
+        `federation_societies_${city || 'All'}`
+      );
+      if (cached && Array.isArray(cached.societies) && cached.societies.length > 0) {
+        return cached.societies;
+      }
+    } catch (e) {
+      console.warn('[apiLayer] IndexedDB societies read failed:', e);
+    }
+
+    let fallback = [...MOCK_COOPERATIVE_SOCIETIES];
+    if (city && city !== 'All') {
+      fallback = fallback.filter(s => s.city.toLowerCase() === city.toLowerCase());
+    }
+    return fallback;
+  },
+
+  // 22. Get Training Courses (Federation Academy)
+  async getTrainingCourses(category?: string): Promise<TrainingCourse[]> {
+    const isCurrentlyOnline = this.isOnline();
+
+    if (isCurrentlyOnline) {
+      try {
+        const queryParams = category && category !== 'All' ? `?category=${encodeURIComponent(category)}` : '';
+        const res = await fetch(`/api/federation/courses${queryParams}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.courses && Array.isArray(data.courses) && data.courses.length > 0) {
+            // Cache in IndexedDB TRAINING store
+            try {
+              for (const course of data.courses) {
+                await offlineStorage.putOne(DB_STORES.TRAINING, {
+                  ...course,
+                  localId: course.id,
+                  serverId: course.id,
+                  syncStatus: 'synced',
+                  updatedAt: new Date().toISOString()
+                });
+              }
+            } catch (cacheErr) {
+              console.warn('[apiLayer] Error caching training courses:', cacheErr);
+            }
+            return data.courses;
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online getTrainingCourses failed, using local cache', err);
+      }
+    }
+
+    // Offline / fallback from IndexedDB
+    try {
+      const cached = await offlineStorage.getAll<any>(DB_STORES.TRAINING);
+      if (cached && cached.length > 0) {
+        let result = cached;
+        if (category && category !== 'All') {
+          const qCat = category.toLowerCase();
+          result = result.filter(c => (c.category || '').toLowerCase().includes(qCat));
+        }
+        return result;
+      }
+    } catch (e) {
+      console.warn('[apiLayer] IndexedDB courses read failed:', e);
+    }
+
+    let fallback = [...MOCK_TRAINING_COURSES];
+    if (category && category !== 'All') {
+      const qCat = category.toLowerCase();
+      fallback = fallback.filter(c => c.category.toLowerCase().includes(qCat));
+    }
+    return fallback;
   },
 
   // Image compressor helper

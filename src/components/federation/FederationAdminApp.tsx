@@ -28,14 +28,31 @@ interface FederationAdminAppProps {
 
 export const FederationAdminApp: React.FC<FederationAdminAppProps> = ({ currentLang }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
-  const [societies] = useState<CooperativeSociety[]>(MOCK_COOPERATIVE_SOCIETIES);
+  const [societies, setSocieties] = useState<CooperativeSociety[]>(MOCK_COOPERATIVE_SOCIETIES);
   const [predictions, setPredictions] = useState<AIDemandPrediction[]>([]);
-  const [courses] = useState<TrainingCourse[]>(MOCK_TRAINING_COURSES);
+  const [courses, setCourses] = useState<TrainingCourse[]>(MOCK_TRAINING_COURSES);
   const [activeTab, setActiveTab] = useState<'overview' | 'societies' | 'demand_ai' | 'service_map' | 'training' | 'governance'>('overview');
   const [selectedCity, setSelectedCity] = useState<'All' | 'Bengaluru' | 'Mysuru' | 'Hubballi' | 'Belagavi'>('All');
 
   useEffect(() => {
     let isMounted = true;
+
+    apiLayer.getCooperativeSocieties().then(data => {
+      if (isMounted && data && data.length > 0) {
+        setSocieties(data);
+      }
+    }).catch(err => {
+      console.warn('[FederationAdminApp] Failed to load societies:', err);
+    });
+
+    apiLayer.getTrainingCourses().then(data => {
+      if (isMounted && data && data.length > 0) {
+        setCourses(data);
+      }
+    }).catch(err => {
+      console.warn('[FederationAdminApp] Failed to load courses:', err);
+    });
+
     apiLayer.getDemandForecast().then(res => {
       if (isMounted && res.forecasts && res.forecasts.length > 0) {
         setPredictions(res.forecasts);
@@ -43,6 +60,7 @@ export const FederationAdminApp: React.FC<FederationAdminAppProps> = ({ currentL
     }).catch(err => {
       console.warn('[FederationAdminApp] Failed to load forecasts:', err);
     });
+
     return () => { isMounted = false; };
   }, []);
 

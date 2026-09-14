@@ -1471,6 +1471,450 @@ app.get('/api/ai/demand-forecast', async (req, res) => {
   }
 });
 
+// -------------------------------------------------------------
+// FEDERATION DASHBOARD DATA (Stage 5A)
+// -------------------------------------------------------------
+
+function toClientCooperativeSociety(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    registrationNumber: row.registration_number || row.registrationNumber,
+    city: row.city,
+    address: row.address,
+    presidentName: row.president_name || row.presidentName,
+    phone: row.phone,
+    email: row.email,
+    totalWorkers: Number(row.total_workers !== undefined ? row.total_workers : row.totalWorkers) || 0,
+    activeWorkers: Number(row.active_workers !== undefined ? row.active_workers : row.activeWorkers) || 0,
+    verifiedWorkers: Number(row.verified_workers !== undefined ? row.verified_workers : row.verifiedWorkers) || 0,
+    activeBookings: Number(row.active_bookings !== undefined ? row.active_bookings : row.activeBookings) || 0,
+    completedBookingsMonth: Number(row.completed_bookings_month !== undefined ? row.completed_bookings_month : row.completedBookingsMonth) || 0,
+    monthlyRevenue: Number(row.monthly_revenue !== undefined ? row.monthly_revenue : row.monthlyRevenue) || 0,
+    welfarePoolBalance: Number(row.welfare_pool_balance !== undefined ? row.welfare_pool_balance : row.welfarePoolBalance) || 0,
+    avgRating: Number(row.avg_rating !== undefined ? row.avg_rating : row.avgRating) || 4.8,
+    complaintRate: Number(row.complaint_rate !== undefined ? row.complaint_rate : row.complaintRate) || 0,
+    payoutDelayAvgHours: Number(row.payout_delay_avg_hours !== undefined ? row.payout_delay_avg_hours : row.payoutDelayAvgHours) || 0,
+    verificationRate: Number(row.verification_rate !== undefined ? row.verification_rate : row.verificationRate) || 100,
+    welfareCoverageRate: Number(row.welfare_coverage_rate !== undefined ? row.welfare_coverage_rate : row.welfareCoverageRate) || 100
+  };
+}
+
+function toClientTrainingCourse(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    title: row.title,
+    category: row.category,
+    durationHours: Number(row.duration_hours !== undefined ? row.duration_hours : row.durationHours) || 0,
+    modulesCount: Number(row.modules_count !== undefined ? row.modules_count : row.modulesCount) || 0,
+    enrolledWorkers: Number(row.enrolled_workers !== undefined ? row.enrolled_workers : row.enrolledWorkers) || 0,
+    completionRatePercent: Number(row.completion_rate_percent !== undefined ? row.completion_rate_percent : row.completionRatePercent) || 0,
+    level: row.level,
+    validityYears: Number(row.validity_years !== undefined ? row.validity_years : row.validityYears) || 2,
+    status: row.status
+  };
+}
+
+let inMemorySocieties = [
+  {
+    id: 'soc-blr-elec',
+    name: 'Bengaluru Electrical Labour Cooperative Society',
+    registrationNumber: 'BLR/COOP/ELEC/2018/8892',
+    city: 'Bengaluru',
+    address: '4th Block, Rajajinagar, Bengaluru 560010',
+    presidentName: 'K. R. Venkatesh',
+    phone: '+91 80 2314 9081',
+    email: 'info@blrelectric.coop.in',
+    totalWorkers: 145,
+    activeWorkers: 112,
+    verifiedWorkers: 142,
+    activeBookings: 28,
+    completedBookingsMonth: 684,
+    monthlyRevenue: 307800,
+    welfarePoolBalance: 485000,
+    avgRating: 4.88,
+    complaintRate: 0.8,
+    payoutDelayAvgHours: 1.2,
+    verificationRate: 98,
+    welfareCoverageRate: 100
+  },
+  {
+    id: 'soc-blr-house',
+    name: 'Bengaluru Household Workers & Cleaners Society',
+    registrationNumber: 'BLR/COOP/DOM/2019/5412',
+    city: 'Bengaluru',
+    address: 'Koramangala 6th Block, Bengaluru 560095',
+    presidentName: 'Shanti Mary',
+    phone: '+91 80 2553 4410',
+    email: 'help@blrhousehold.coop.in',
+    totalWorkers: 198,
+    activeWorkers: 164,
+    verifiedWorkers: 195,
+    activeBookings: 42,
+    completedBookingsMonth: 920,
+    monthlyRevenue: 414000,
+    welfarePoolBalance: 620000,
+    avgRating: 4.92,
+    complaintRate: 0.5,
+    payoutDelayAvgHours: 0.8,
+    verificationRate: 99,
+    welfareCoverageRate: 100
+  },
+  {
+    id: 'soc-mys-gen',
+    name: 'Mysuru General Labour & Services Cooperative',
+    registrationNumber: 'MYS/COOP/GEN/2017/3401',
+    city: 'Mysuru',
+    address: 'Saraswathipuram 2nd Main, Mysuru 570009',
+    presidentName: 'M. S. Nagaraj',
+    phone: '+91 821 2410 882',
+    email: 'contact@mysurugeneral.coop.in',
+    totalWorkers: 110,
+    activeWorkers: 85,
+    verifiedWorkers: 108,
+    activeBookings: 18,
+    completedBookingsMonth: 480,
+    monthlyRevenue: 216000,
+    welfarePoolBalance: 340000,
+    avgRating: 4.86,
+    complaintRate: 1.1,
+    payoutDelayAvgHours: 1.5,
+    verificationRate: 98,
+    welfareCoverageRate: 99
+  },
+  {
+    id: 'soc-blr-care',
+    name: 'Bengaluru Care Workers & Nursing Cooperative',
+    registrationNumber: 'BLR/COOP/MED/2020/9921',
+    city: 'Bengaluru',
+    address: 'Jayanagar 4th T Block, Bengaluru 560041',
+    presidentName: 'Dr. Padmavathi R.',
+    phone: '+91 80 2664 1290',
+    email: 'care@blrcareworkers.coop.in',
+    totalWorkers: 88,
+    activeWorkers: 74,
+    verifiedWorkers: 88,
+    activeBookings: 24,
+    completedBookingsMonth: 390,
+    monthlyRevenue: 195000,
+    welfarePoolBalance: 380000,
+    avgRating: 4.95,
+    complaintRate: 0.4,
+    payoutDelayAvgHours: 0.5,
+    verificationRate: 100,
+    welfareCoverageRate: 100
+  },
+  {
+    id: 'soc-bel-skill',
+    name: 'Belagavi Skilled Workers & Artisans Society',
+    registrationNumber: 'BEL/COOP/ART/2019/2281',
+    city: 'Belagavi',
+    address: 'Khanapur Road, Tilakwadi, Belagavi 590006',
+    presidentName: 'Vilas Kulkarni',
+    phone: '+91 831 2465 190',
+    email: 'office@belagaviskilled.coop.in',
+    totalWorkers: 95,
+    activeWorkers: 78,
+    verifiedWorkers: 92,
+    activeBookings: 16,
+    completedBookingsMonth: 410,
+    monthlyRevenue: 184500,
+    welfarePoolBalance: 290000,
+    avgRating: 4.81,
+    complaintRate: 1.2,
+    payoutDelayAvgHours: 1.8,
+    verificationRate: 97,
+    welfareCoverageRate: 98
+  },
+  {
+    id: 'soc-hub-tech',
+    name: 'Hubballi Technical Workers & Technicians Cooperative',
+    registrationNumber: 'HUB/COOP/TECH/2021/7102',
+    city: 'Hubballi',
+    address: 'Vidyanagar Central, Hubballi 580031',
+    presidentName: 'Girish Hiremath',
+    phone: '+91 836 2374 810',
+    email: 'info@hubballitech.coop.in',
+    totalWorkers: 120,
+    activeWorkers: 96,
+    verifiedWorkers: 118,
+    activeBookings: 22,
+    completedBookingsMonth: 530,
+    monthlyRevenue: 238500,
+    welfarePoolBalance: 375000,
+    avgRating: 4.87,
+    complaintRate: 0.9,
+    payoutDelayAvgHours: 1.1,
+    verificationRate: 98,
+    welfareCoverageRate: 100
+  },
+  {
+    id: 'soc-blr-plumb',
+    name: 'Bengaluru Plumbers & Pipefitters Guild Cooperative',
+    registrationNumber: 'BLR/COOP/PLMB/2018/6641',
+    city: 'Bengaluru',
+    address: 'Malleswaram 8th Cross, Bengaluru 560003',
+    presidentName: 'H. C. Chandrashekar',
+    phone: '+91 80 2334 5512',
+    email: 'contact@blrplumbers.coop.in',
+    totalWorkers: 130,
+    activeWorkers: 105,
+    verifiedWorkers: 128,
+    activeBookings: 32,
+    completedBookingsMonth: 610,
+    monthlyRevenue: 274500,
+    welfarePoolBalance: 420000,
+    avgRating: 4.90,
+    complaintRate: 0.7,
+    payoutDelayAvgHours: 1.0,
+    verificationRate: 98,
+    welfareCoverageRate: 100
+  },
+  {
+    id: 'soc-mys-build',
+    name: 'Mysuru Building & Civil Artisans Cooperative',
+    registrationNumber: 'MYS/COOP/CIVIL/2019/4412',
+    city: 'Mysuru',
+    address: 'Kuvempunagar Main Road, Mysuru 570023',
+    presidentName: 'P. Anand Kumar',
+    phone: '+91 821 2548 119',
+    email: 'support@mysurubuild.coop.in',
+    totalWorkers: 82,
+    activeWorkers: 66,
+    verifiedWorkers: 80,
+    activeBookings: 14,
+    completedBookingsMonth: 340,
+    monthlyRevenue: 153000,
+    welfarePoolBalance: 240000,
+    avgRating: 4.79,
+    complaintRate: 1.4,
+    payoutDelayAvgHours: 2.0,
+    verificationRate: 97,
+    welfareCoverageRate: 96
+  },
+  {
+    id: 'soc-blr-green',
+    name: 'Bengaluru Green Hands & Horticulture Cooperative',
+    registrationNumber: 'BLR/COOP/HORT/2020/1187',
+    city: 'Bengaluru',
+    address: 'Indiranagar 100ft Road, Bengaluru 560038',
+    presidentName: 'Meenakshi Sundaram',
+    phone: '+91 80 2521 8890',
+    email: 'info@blrgreenhands.coop.in',
+    totalWorkers: 65,
+    activeWorkers: 52,
+    verifiedWorkers: 64,
+    activeBookings: 12,
+    completedBookingsMonth: 290,
+    monthlyRevenue: 130500,
+    welfarePoolBalance: 210000,
+    avgRating: 4.88,
+    complaintRate: 0.6,
+    payoutDelayAvgHours: 1.2,
+    verificationRate: 98,
+    welfareCoverageRate: 100
+  },
+  {
+    id: 'soc-hub-trans',
+    name: 'Hubballi-Dharwad Drivers Transit Cooperative',
+    registrationNumber: 'HUB/COOP/DRV/2019/3310',
+    city: 'Hubballi',
+    address: 'Station Road, Hubballi 580020',
+    presidentName: 'Basavaraj Patil',
+    phone: '+91 836 2261 405',
+    email: 'help@hubballidrivers.coop.in',
+    totalWorkers: 90,
+    activeWorkers: 75,
+    verifiedWorkers: 89,
+    activeBookings: 20,
+    completedBookingsMonth: 440,
+    monthlyRevenue: 198000,
+    welfarePoolBalance: 310000,
+    avgRating: 4.84,
+    complaintRate: 1.0,
+    payoutDelayAvgHours: 1.4,
+    verificationRate: 99,
+    welfareCoverageRate: 98
+  },
+  {
+    id: 'soc-bel-civil',
+    name: 'Belagavi Civil Masonry & Repair Society',
+    registrationNumber: 'BEL/COOP/CIVIL/2020/8012',
+    city: 'Belagavi',
+    address: 'Camp Area, Belagavi 590001',
+    presidentName: 'Appasaheb Desai',
+    phone: '+91 831 2420 991',
+    email: 'contact@belagavicivil.coop.in',
+    totalWorkers: 78,
+    activeWorkers: 60,
+    verifiedWorkers: 76,
+    activeBookings: 15,
+    completedBookingsMonth: 320,
+    monthlyRevenue: 144000,
+    welfarePoolBalance: 225000,
+    avgRating: 4.80,
+    complaintRate: 1.3,
+    payoutDelayAvgHours: 1.9,
+    verificationRate: 97,
+    welfareCoverageRate: 97
+  },
+  {
+    id: 'soc-blr-sec',
+    name: 'Bengaluru Allied Facility & Security Guards Cooperative',
+    registrationNumber: 'BLR/COOP/SEC/2018/9954',
+    city: 'Bengaluru',
+    address: 'Electronic City Phase 1, Bengaluru 560100',
+    presidentName: 'Subedar Major (Retd) Ramachandran',
+    phone: '+91 80 2852 9012',
+    email: 'security@blrfacility.coop.in',
+    totalWorkers: 160,
+    activeWorkers: 135,
+    verifiedWorkers: 158,
+    activeBookings: 35,
+    completedBookingsMonth: 780,
+    monthlyRevenue: 351000,
+    welfarePoolBalance: 560000,
+    avgRating: 4.90,
+    complaintRate: 0.5,
+    payoutDelayAvgHours: 0.9,
+    verificationRate: 99,
+    welfareCoverageRate: 100
+  }
+];
+
+let inMemoryTrainingCourses = [
+  {
+    id: 'crs-001',
+    title: 'Customer Service Etiquette & Co-op Code of Conduct',
+    category: 'Soft Skills',
+    durationHours: 6,
+    modulesCount: 4,
+    enrolledWorkers: 180,
+    completionRatePercent: 94,
+    level: 'Customer Etiquette',
+    validityYears: 2,
+    status: 'Mandatory'
+  },
+  {
+    id: 'crs-002',
+    title: 'High Voltage Domestic Safety & Earth Resistance Protocol',
+    category: 'Electrical Trade',
+    durationHours: 12,
+    modulesCount: 6,
+    enrolledWorkers: 110,
+    completionRatePercent: 88,
+    level: 'Level-3 Advanced Trade',
+    validityYears: 3,
+    status: 'Mandatory'
+  },
+  {
+    id: 'crs-003',
+    title: 'Eco-Friendly Jet Wash & Green Refrigerant R32 Safety',
+    category: 'HVAC Cooling',
+    durationHours: 10,
+    modulesCount: 5,
+    enrolledWorkers: 65,
+    completionRatePercent: 92,
+    level: 'Green Tech / Solar',
+    validityYears: 2,
+    status: 'Recommended'
+  },
+  {
+    id: 'crs-004',
+    title: 'Red Cross First Responder & Medical Emergency Protocols',
+    category: 'Healthcare & Caregiving',
+    durationHours: 16,
+    modulesCount: 8,
+    enrolledWorkers: 45,
+    completionRatePercent: 96,
+    level: 'Basic Safety',
+    validityYears: 2,
+    status: 'Completed'
+  }
+];
+
+// GET FEDERATION SOCIETIES
+app.get('/api/federation/societies', async (req, res) => {
+  try {
+    const { city } = req.query;
+    if (supabase) {
+      let query = supabase
+        .from('cooperative_societies')
+        .select('*')
+        .order('id');
+      if (city && city !== 'All') {
+        query = query.eq('city', city);
+      }
+      const { data, error } = await query;
+      if (!error && data && data.length > 0) {
+        return res.json({
+          success: true,
+          count: data.length,
+          societies: data.map(toClientCooperativeSociety),
+          source: 'supabase'
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('[GET /api/federation/societies] Supabase read fallback to inMemory:', err.message);
+  }
+
+  let list = inMemorySocieties;
+  if (req.query.city && req.query.city !== 'All') {
+    const qCity = String(req.query.city).toLowerCase();
+    list = list.filter(s => s.city.toLowerCase() === qCity);
+  }
+
+  res.json({
+    success: true,
+    count: list.length,
+    societies: list,
+    source: 'cache'
+  });
+});
+
+// GET FEDERATION TRAINING COURSES
+app.get('/api/federation/courses', async (req, res) => {
+  try {
+    const { category } = req.query;
+    if (supabase) {
+      let query = supabase
+        .from('training_courses')
+        .select('*')
+        .order('id');
+      if (category && category !== 'All') {
+        query = query.eq('category', category);
+      }
+      const { data, error } = await query;
+      if (!error && data && data.length > 0) {
+        return res.json({
+          success: true,
+          count: data.length,
+          courses: data.map(toClientTrainingCourse),
+          source: 'supabase'
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('[GET /api/federation/courses] Supabase read fallback to inMemory:', err.message);
+  }
+
+  let list = inMemoryTrainingCourses;
+  if (req.query.category && req.query.category !== 'All') {
+    const qCat = String(req.query.category).toLowerCase();
+    list = list.filter(c => c.category.toLowerCase().includes(qCat));
+  }
+
+  res.json({
+    success: true,
+    count: list.length,
+    courses: list,
+    source: 'cache'
+  });
+});
+
 // Start Server
 const PORT = process.env.PORT || 5000;
 

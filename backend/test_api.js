@@ -414,6 +414,44 @@ async function runTests() {
       filteredAiRes.status === 200 && filteredAiRes.data.forecasts?.length >= 1 && allArePlumbers,
       'GET /api/ai/demand-forecast?service=Plumber filters correctly by trade category'
     );
+
+    // 22. Federation Member Societies
+    console.log('\n[22/23] Testing Federation Societies (GET /api/federation/societies)...');
+    const societiesRes = await request('/api/federation/societies');
+    assert(
+      societiesRes.status === 200 && societiesRes.data.success && Array.isArray(societiesRes.data.societies) && societiesRes.data.count >= 12,
+      `GET /api/federation/societies returned ${societiesRes.data.count} cooperative societies`
+    );
+
+    const filteredSocietiesRes = await request('/api/federation/societies?city=Bengaluru');
+    const allAreBengaluru = filteredSocietiesRes.data.societies?.every(s => s.city === 'Bengaluru');
+    assert(
+      filteredSocietiesRes.status === 200 && filteredSocietiesRes.data.societies?.length >= 1 && allAreBengaluru,
+      'GET /api/federation/societies?city=Bengaluru filters correctly by city'
+    );
+
+    // 23. Federation Training Courses
+    console.log('\n[23/23] Testing Federation Training Courses (GET /api/federation/courses)...');
+    const coursesRes = await request('/api/federation/courses');
+    assert(
+      coursesRes.status === 200 && coursesRes.data.success && Array.isArray(coursesRes.data.courses) && coursesRes.data.count >= 4,
+      `GET /api/federation/courses returned ${coursesRes.data.count} training courses`
+    );
+
+    const firstCourse = coursesRes.data.courses?.[0];
+    const hasCourseFields = Boolean(
+      firstCourse &&
+      firstCourse.title &&
+      firstCourse.category &&
+      typeof firstCourse.durationHours === 'number' &&
+      typeof firstCourse.modulesCount === 'number' &&
+      typeof firstCourse.enrolledWorkers === 'number'
+    );
+    assert(
+      hasCourseFields,
+      'Course item includes title, category, durationHours, modulesCount, and enrolledWorkers',
+      firstCourse
+    );
   } catch (err) {
     console.error('Fatal test error:', err.message);
     failed++;
