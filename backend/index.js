@@ -54,6 +54,7 @@ function toClientBooking(row) {
     instructions: row.instructions || '',
     problemDescription: row.problem_description || '',
     status: row.status,
+    isEmergency: row.is_emergency !== undefined ? Boolean(row.is_emergency) : Boolean(row.instructions?.includes('[EMERGENCY_DISPATCH]') || row.problem_description?.includes('[EMERGENCY]')),
     otp: row.otp,
     pricing: typeof row.pricing === 'string' ? JSON.parse(row.pricing) : (row.pricing || {}),
     paymentStatus: row.payment_status,
@@ -251,6 +252,9 @@ app.post('/api/bookings', async (req, res) => {
       updated_at: timestamp
     };
 
+    if (body.isEmergency !== undefined) {
+      rowToInsert.is_emergency = Boolean(body.isEmergency);
+    }
     if (body.customerLatitude !== undefined && body.customerLatitude !== null) {
       rowToInsert.customer_latitude = Number(body.customerLatitude);
     }
@@ -264,10 +268,13 @@ app.post('/api/bookings', async (req, res) => {
       .select('*')
       .single();
 
-    if (error && (error.message?.includes('customer_latitude') || error.message?.includes('customer_longitude'))) {
-      console.warn('[POST /api/bookings] Notice: Remote Supabase database is missing customer_latitude/customer_longitude columns. Retrying without coordinate columns. Run backend/stage2_geolocation_patch.sql to enable persistence.');
-      delete rowToInsert.customer_latitude;
-      delete rowToInsert.customer_longitude;
+    while (error && (error.message?.includes('is_emergency') || error.message?.includes('customer_latitude') || error.message?.includes('customer_longitude'))) {
+      console.warn('[POST /api/bookings] Notice: Remote Supabase database is missing is_emergency or coordinate columns. Retrying with safe column subset.');
+      if (error.message?.includes('is_emergency')) delete rowToInsert.is_emergency;
+      if (error.message?.includes('customer_latitude') || error.message?.includes('customer_longitude')) {
+        delete rowToInsert.customer_latitude;
+        delete rowToInsert.customer_longitude;
+      }
       const retry = await supabase
         .from('bookings')
         .insert(rowToInsert)
@@ -283,6 +290,9 @@ app.post('/api/bookings', async (req, res) => {
 
     const clientBooking = toClientBooking(data);
     if (clientBooking) {
+      if (body.isEmergency !== undefined) {
+        clientBooking.isEmergency = Boolean(body.isEmergency);
+      }
       if (body.customerLatitude !== undefined && clientBooking.customerLatitude === undefined) {
         clientBooking.customerLatitude = Number(body.customerLatitude);
       }

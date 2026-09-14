@@ -12,6 +12,7 @@ import { RatingModal } from './RatingModal';
 import { CustomerBookings } from './CustomerBookings';
 import { CustomerProfile } from './CustomerProfile';
 import { CustomerOnboarding } from './CustomerOnboarding';
+import { EmergencyBookingModal } from './EmergencyBookingModal';
 import { 
   Home, 
   Grid, 
@@ -60,6 +61,7 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({
   const [selectedService, setSelectedService] = useState<ServiceCategory | undefined>(services[1]); // Default Plumber
   const [selectedWorker, setSelectedWorker] = useState<Worker>(workers[0]);
   const [currentBooking, setCurrentBooking] = useState<Booking>(bookings[0]);
+  const [isEmergencyModalOpen, setIsEmergencyModalOpen] = useState<boolean>(false);
 
   // Find active ongoing booking if any
   const activeBooking = bookings.find((b) => b.status !== 'completed' && b.status !== 'cancelled');
@@ -81,6 +83,14 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({
 
   const handleConfirmBooking = (bookingData: Partial<Booking>) => {
     const id = bookingData.id || `b-${Date.now()}`;
+    const fullBooking: Booking = { ...bookingData, id } as Booking;
+    onAddNewBooking(fullBooking);
+    setCurrentBooking(fullBooking);
+    setCurrentScreen('live_track');
+  };
+
+  const handleConfirmEmergencyBooking = (bookingData: Partial<Booking>) => {
+    const id = bookingData.id || `b-emergency-${Date.now()}`;
     const fullBooking: Booking = { ...bookingData, id } as Booking;
     onAddNewBooking(fullBooking);
     setCurrentBooking(fullBooking);
@@ -152,8 +162,8 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({
             onViewAllServices={() => setCurrentScreen('categories')}
             onViewActiveBooking={handleViewActiveBooking}
             onEmergencyRequest={(srv) => {
-              setSelectedService(srv);
-              setCurrentScreen('workers');
+              if (srv) setSelectedService(srv);
+              setIsEmergencyModalOpen(true);
             }}
           />
         )}
@@ -299,6 +309,16 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({
           </div>
         </div>
       )}
+
+      {/* Emergency On-Demand Priority Dispatch Modal */}
+      <EmergencyBookingModal
+        isOpen={isEmergencyModalOpen}
+        services={services}
+        workers={workers}
+        currentLang={currentLang}
+        onClose={() => setIsEmergencyModalOpen(false)}
+        onConfirmEmergencyBooking={handleConfirmEmergencyBooking}
+      />
     </div>
   );
 };

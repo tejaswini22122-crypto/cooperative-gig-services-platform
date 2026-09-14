@@ -262,6 +262,16 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
               <Sparkles className="w-4 h-4 text-amber-300" />
               <span>{t.ai_diagnostic_btn || 'AI Smart Diagnostic'}</span>
             </button>
+
+            <button
+              id="btn-emergency-sos"
+              type="button"
+              onClick={() => onEmergencyRequest(emergencyService)}
+              className="w-full sm:w-auto px-4 py-3 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-md active:scale-95 cursor-pointer whitespace-nowrap"
+            >
+              <Zap className="w-4 h-4 text-amber-200 fill-amber-200 animate-pulse" />
+              <span>Emergency SOS (30m)</span>
+            </button>
           </form>
 
           {/* Interactive Search Autocomplete Dropdown Popover */}

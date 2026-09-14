@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Booking, BookingStatus, LanguageCode } from '../../types';
 import { TRANSLATIONS } from '../../data/translations';
 import { 
@@ -13,10 +13,11 @@ import {
   CheckCircle, 
   AlertTriangle, 
   CreditCard, 
-  ArrowRight,
-  MessageSquare,
-  Sparkles,
-  QrCode
+  ArrowRight, 
+  MessageSquare, 
+  Sparkles, 
+  QrCode,
+  Zap
 } from 'lucide-react';
 
 interface LiveTrackingViewProps {
@@ -39,7 +40,41 @@ export const LiveTrackingView: React.FC<LiveTrackingViewProps> = ({
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
   const [showCancelModal, setShowCancelModal] = useState(false);
 
-  const steps: { key: BookingStatus; label: string; time?: string }[] = [
+  const isEmergency = Boolean(
+    booking.isEmergency ||
+    booking.bookingCode?.startsWith('EMERGENCY') ||
+    booking.timeSlot?.includes('Emergency') ||
+    booking.instructions?.includes('[EMERGENCY')
+  );
+
+  // 30-minute priority dispatch SLA timer
+  const [secondsRemaining, setSecondsRemaining] = useState<number>(30 * 60);
+
+  useEffect(() => {
+    if (!isEmergency || booking.status === 'completed' || booking.status === 'cancelled') {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      setSecondsRemaining((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [isEmergency, booking.status]);
+
+  const formatCountdown = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  };
+
+  const steps: { key: BookingStatus; label: string; time?: string }[] = isEmergency ? [
+    { key: 'confirmed', label: 'Emergency Alert Broadcasted', time: booking.timeline.confirmedAt || 'Instant' },
+    { key: 'assigned', label: `Nearest Artisan Assigned (${booking.workerName})`, time: booking.timeline.assignedAt || 'Target: <5 mins' },
+    { key: 'on_the_way', label: 'Artisan En Route (GPS Live Track)', time: booking.timeline.onTheWayAt || '~12 Mins' },
+    { key: 'service_started', label: 'Safe-Start OTP Verified & Work In Progress', time: booking.timeline.startedAt || 'In Progress' },
+    { key: 'completed', label: 'Emergency Resolved & Safety Certified', time: booking.timeline.completedAt || 'Resolved' },
+  ] : [
     { key: 'confirmed', label: 'Booking Confirmed', time: booking.timeline.confirmedAt },
     { key: 'assigned', label: 'Worker Assigned', time: booking.timeline.assignedAt || '01:50 PM' },
     { key: 'on_the_way', label: 'Worker On The Way', time: booking.timeline.onTheWayAt || '02:15 PM' },
@@ -65,14 +100,20 @@ export const LiveTrackingView: React.FC<LiveTrackingViewProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                Live Service Status
+                {isEmergency ? 'Emergency Priority Dispatch' : 'Live Service Status'}
               </h2>
-              <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full font-mono">
+              <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full font-mono ${
+                isEmergency 
+                  ? 'bg-rose-100 text-rose-800 border border-rose-300' 
+                  : 'bg-emerald-100 text-emerald-800'
+              }`}>
                 {booking.bookingCode}
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Cooperative Real-time Tracking & Safety Verification
+              {isEmergency 
+                ? 'Cooperative Rapid Response Grid • 30-Min Priority SLA'
+                : 'Cooperative Real-time Tracking & Safety Verification'}
             </p>
           </div>
         </div>
@@ -86,6 +127,45 @@ export const LiveTrackingView: React.FC<LiveTrackingViewProps> = ({
           </button>
         )}
       </div>
+
+      {/* Emergency Priority SLA Countdown Banner */}
+      {isEmergency && (
+        <div className="bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 rounded-3xl p-4 sm:p-5 text-white shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border border-rose-400/40 animate-in fade-in">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center font-bold shrink-0 border border-white/30 shadow-inner">
+              <Zap className="w-6 h-6 text-amber-200 fill-amber-200 animate-pulse" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider bg-black/40 px-2.5 py-0.5 rounded-full text-amber-200">
+                  Priority SLA Guaranteed
+                </span>
+                <span className="text-xs text-rose-100 font-semibold">Nearest Verified Artisan</span>
+              </div>
+              <h3 className="font-bold text-sm sm:text-base mt-0.5">
+                {booking.status === 'completed'
+                  ? 'Emergency Successfully Resolved'
+                  : 'Artisan Dispatched Under 30-Min Rapid Protocol'}
+              </h3>
+              <p className="text-xs text-rose-100/90 leading-tight">
+                Floor tariff protected • Zero surge pricing • Municipal cooperative safety guarantee.
+              </p>
+            </div>
+          </div>
+
+          {booking.status !== 'completed' && (
+            <div className="bg-black/35 border border-white/20 rounded-2xl px-5 py-3 text-center shrink-0 w-full sm:w-auto">
+              <span className="text-[10px] uppercase font-extrabold text-amber-300 tracking-wider block">
+                Target SLA Countdown
+              </span>
+              <span className="text-3xl font-black font-mono tracking-wider text-white">
+                {formatCountdown(secondsRemaining)}
+              </span>
+              <span className="text-[10px] text-rose-200 block font-medium">Target: Under 30 Mins</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Safety OTP Card for Customer */}
       {booking.status !== 'completed' && booking.status !== 'cancelled' && (
@@ -204,9 +284,21 @@ export const LiveTrackingView: React.FC<LiveTrackingViewProps> = ({
                   </div>
                   {isCurrent && (
                     <p className="text-xs text-amber-700 mt-0.5">
-                      {s.key === 'on_the_way' && 'Worker is en route with verified cooperative toolkit.'}
-                      {s.key === 'service_started' && 'Worker verified OTP and is currently executing service task.'}
-                      {s.key === 'confirmed' && 'Booking received; worker is reviewing address.'}
+                      {isEmergency ? (
+                        <>
+                          {s.key === 'confirmed' && 'Priority dispatch alert active. Finding and notifying the closest verified artisan.'}
+                          {s.key === 'assigned' && 'Nearest artisan assigned and preparing emergency tools for immediate travel.'}
+                          {s.key === 'on_the_way' && 'Artisan is en route via fastest route under 30-minute cooperative SLA.'}
+                          {s.key === 'service_started' && 'Safe-start OTP verified. Priority emergency repair actively underway.'}
+                          {s.key === 'completed' && 'Emergency hazard secured and verified by cooperative standard.'}
+                        </>
+                      ) : (
+                        <>
+                          {s.key === 'on_the_way' && 'Worker is en route with verified cooperative toolkit.'}
+                          {s.key === 'service_started' && 'Worker verified OTP and is currently executing service task.'}
+                          {s.key === 'confirmed' && 'Booking received; worker is reviewing address.'}
+                        </>
+                      )}
                     </p>
                   )}
                 </div>

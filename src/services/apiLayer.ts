@@ -13,9 +13,15 @@ export interface CreateBookingParams {
   customerLatitude?: number;
   customerLongitude?: number;
   city: 'Bengaluru' | 'Mysuru' | 'Hubballi' | 'Belagavi';
+  workerId?: string;
+  workerName?: string;
+  workerPhone?: string;
+  workerAvatar?: string;
+  cooperativeSociety?: string;
   serviceId: string;
   serviceName: string;
   subService: string;
+  subServices?: string[];
   bookingDate: string;
   timeSlot: string;
   instructions?: string;
@@ -48,8 +54,8 @@ export const apiLayer = {
     
     // Generate code
     const bookingCode = isCurrentlyOnline
-      ? `COOP-2026-${Math.floor(1000 + Math.random() * 9000)}`
-      : `OFFLINE-COOP-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+      ? (params.isEmergency ? `EMERGENCY-COOP-2026-${Math.floor(1000 + Math.random() * 9000)}` : `COOP-2026-${Math.floor(1000 + Math.random() * 9000)}`)
+      : (params.isEmergency ? `OFFLINE-EMERGENCY-2026-${Math.floor(1000 + Math.random() * 9000)}` : `OFFLINE-COOP-2026-${Math.floor(1000 + Math.random() * 9000)}`);
 
     const newBooking: Booking = {
       id: localId,
@@ -61,14 +67,15 @@ export const apiLayer = {
       customerLatitude: params.customerLatitude,
       customerLongitude: params.customerLongitude,
       city: params.city,
-      workerId: isCurrentlyOnline ? 'w1' : 'pending_offline_sync',
-      workerName: isCurrentlyOnline ? 'Ramesh Kumar' : 'Assigning After Sync',
-      workerPhone: isCurrentlyOnline ? '+91 98450 12345' : '—',
-      workerAvatar: 'https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150',
-      cooperativeSociety: 'South Bengaluru Labour & Artisans Cooperative',
+      workerId: params.workerId || (isCurrentlyOnline ? 'w1' : 'pending_offline_sync'),
+      workerName: params.workerName || (isCurrentlyOnline ? 'Ramesh Kumar' : 'Assigning After Sync'),
+      workerPhone: params.workerPhone || (isCurrentlyOnline ? '+91 98450 12345' : '—'),
+      workerAvatar: params.workerAvatar || 'https://images.unsplash.com/photo-1540569014015-19a7be504e3a?w=150',
+      cooperativeSociety: params.cooperativeSociety || 'South Bengaluru Labour & Artisans Cooperative',
       serviceId: params.serviceId,
       serviceName: params.serviceName,
       subService: params.subService,
+      subServices: params.subServices || [params.subService],
       bookingDate: params.bookingDate,
       timeSlot: params.timeSlot,
       instructions: params.instructions,
