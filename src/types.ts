@@ -343,3 +343,22 @@ export interface AppNotification {
   read: boolean;
   channel: 'Push' | 'SMS' | 'WhatsApp' | 'Email';
 }
+
+export interface WorkforceRedistribution {
+  id: string;
+  predictionId?: string;
+  sourceSocietyId?: string;
+  sourceSocietyName: string;
+  destinationSocietyId?: string;
+  destinationSocietyName: string;
+  destinationZone?: string;
+  destinationCity?: string;
+  serviceCategory: string;
+  workerCount: number;
+  allocationDetails?: Record<string, any>;
+  reason: string;
+  demandContext?: string;
+  status: 'dispatched' | 'in_transit' | 'balanced' | 'completed';
+  createdAt: string;
+}
+

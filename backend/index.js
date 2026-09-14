@@ -2046,6 +2046,144 @@ app.get('/api/federation/courses', async (req, res) => {
   });
 });
 
+// =========================================================================
+// STAGE 5C: FEDERATION WORKFORCE REDISTRIBUTION & ALLOCATIONS
+// =========================================================================
+
+const toClientRedistribution = (r) => {
+  if (!r) return null;
+  return {
+    id: r.id,
+    predictionId: r.prediction_id || r.predictionId,
+    sourceSocietyId: r.source_society_id || r.sourceSocietyId,
+    sourceSocietyName: r.source_society_name || r.sourceSocietyName || 'Karnataka Apex Federation Labour Pool',
+    destinationSocietyId: r.destination_society_id || r.destinationSocietyId,
+    destinationSocietyName: r.destination_society_name || r.destinationSocietyName || 'Regional Cooperative Society',
+    destinationZone: r.destination_zone || r.destinationZone || r.zone,
+    destinationCity: r.destination_city || r.destinationCity || r.city,
+    serviceCategory: r.service_category || r.serviceCategory || r.service || 'General Trade',
+    workerCount: r.worker_count !== undefined ? Number(r.worker_count) : (r.workerCount !== undefined ? Number(r.workerCount) : 1),
+    allocationDetails: typeof r.allocation_details === 'string' ? JSON.parse(r.allocation_details || '{}') : (r.allocation_details || r.allocationDetails || {}),
+    reason: r.reason || r.reasoning || '',
+    demandContext: r.demand_context || r.demandContext || r.demandLevel || r.predictedDemandIndex || 'High',
+    status: r.status || 'balanced',
+    createdAt: r.created_at || r.createdAt || new Date().toISOString(),
+    updatedAt: r.updated_at || r.updatedAt || new Date().toISOString()
+  };
+};
+
+const toDbRedistribution = (r) => {
+  const genId = 'REDIST-' + Math.random().toString(36).substring(2, 9).toUpperCase();
+  return {
+    id: r.id || genId,
+    prediction_id: r.predictionId || r.prediction_id || null,
+    source_society_id: r.sourceSocietyId || r.source_society_id || null,
+    source_society_name: r.sourceSocietyName || r.source_society_name || 'Karnataka Apex Federation Labour Pool',
+    destination_society_id: r.destinationSocietyId || r.destination_society_id || null,
+    destination_society_name: r.destinationSocietyName || r.destination_society_name || 'Regional Cooperative Society',
+    destination_zone: r.destinationZone || r.destination_zone || r.zone || null,
+    destination_city: r.destinationCity || r.destination_city || r.city || null,
+    service_category: r.serviceCategory || r.service_category || r.service || 'General Trade',
+    worker_count: r.workerCount !== undefined ? Number(r.workerCount) : (r.worker_count !== undefined ? Number(r.worker_count) : (r.recommendedWorkerAllocation || r.recommendedAllocation || 1)),
+    allocation_details: r.allocationDetails || r.allocation_details || {},
+    reason: r.reason || r.reasoning || 'Federation dynamic workforce rebalance',
+    demand_context: r.demandContext || r.demand_context || r.demandLevel || r.predictedDemandIndex || 'High',
+    status: r.status || 'balanced',
+    created_at: r.createdAt || r.created_at || new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  };
+};
+
+let inMemoryRedistributions = [
+  {
+    id: 'REDIST-INIT-001',
+    predictionId: 'pred-blr-elec',
+    sourceSocietyId: 'soc-mys-gen',
+    sourceSocietyName: 'Mysuru General Labour & Services Cooperative',
+    destinationSocietyId: 'soc-blr-elec',
+    destinationSocietyName: 'Bengaluru Central Electricians Cooperative Society',
+    destinationZone: 'Indiranagar & Koramangala Cluster',
+    destinationCity: 'Bengaluru',
+    serviceCategory: 'Electrician',
+    workerCount: 8,
+    allocationDetails: { mobilizedSkill: 'Electrician', originHub: 'Mysuru' },
+    reason: 'Heavy monsoon storm alert with 40% surge in tripped DB panels',
+    demandContext: 'Very High',
+    status: 'balanced',
+    createdAt: new Date(Date.now() - 3600000).toISOString()
+  }
+];
+
+// POST /api/federation/redistribute (Authorize and persist workforce redistribution)
+app.post(['/api/federation/redistribute', '/api/federation/allocations', '/api/workforce/redistribute'], async (req, res) => {
+  try {
+    const payload = req.body || {};
+    const dbPayload = toDbRedistribution(payload);
+
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('workforce_redistributions')
+        .insert([dbPayload])
+        .select();
+
+      if (!error && data && data.length > 0) {
+        const clientObj = toClientRedistribution(data[0]);
+        inMemoryRedistributions.unshift(clientObj);
+        return res.status(201).json({
+          success: true,
+          message: 'Workforce redistribution authorized and persisted to Supabase successfully.',
+          redistribution: clientObj,
+          source: 'supabase'
+        });
+      } else if (error) {
+        console.warn('[POST /api/federation/redistribute] Supabase insert fallback to inMemory:', error.message);
+      }
+    }
+
+    const clientObj = toClientRedistribution(dbPayload);
+    inMemoryRedistributions.unshift(clientObj);
+    return res.status(201).json({
+      success: true,
+      message: 'Workforce redistribution authorized and recorded.',
+      redistribution: clientObj,
+      source: 'memory'
+    });
+  } catch (err) {
+    console.error('[POST /api/federation/redistribute] Error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// GET /api/federation/redistributions (List workforce redistributions)
+app.get(['/api/federation/redistributions', '/api/federation/allocations', '/api/workforce/redistributions'], async (req, res) => {
+  try {
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('workforce_redistributions')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (!error && data && data.length > 0) {
+        return res.json({
+          success: true,
+          count: data.length,
+          redistributions: data.map(toClientRedistribution),
+          source: 'supabase'
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('[GET /api/federation/redistributions] Supabase read fallback:', err.message);
+  }
+
+  return res.json({
+    success: true,
+    count: inMemoryRedistributions.length,
+    redistributions: inMemoryRedistributions,
+    source: 'cache'
+  });
+});
+
 // Start Server
 const PORT = process.env.PORT || 5000;
 

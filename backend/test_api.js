@@ -538,7 +538,7 @@ async function runTests() {
     );
 
     // 26. Stage 5B Single Worker Fetch & Verification Consistency
-    console.log('\n[26/26] Testing Stage 5B Single Worker Fetch (GET /api/workers/:id)...');
+    console.log('\n[26/28] Testing Stage 5B Single Worker Fetch (GET /api/workers/:id)...');
     const singleWorkerRes = await request('/api/workers/w1');
     assert(
       singleWorkerRes.status === 200 &&
@@ -546,6 +546,54 @@ async function runTests() {
       singleWorkerRes.data.worker?.verificationStatus === 'Verified' &&
       singleWorkerRes.data.worker?.skills?.includes('Solar Inverter Setup'),
       'GET /api/workers/w1 returns consistent verified worker profile and updated skills'
+    );
+
+    // 27. Stage 5C Workforce Redistribution Creation (POST /api/federation/redistribute)
+    console.log('\n[27/28] Testing Stage 5C Workforce Redistribution Persistence (POST /api/federation/redistribute)...');
+    const redistributionPayload = {
+      predictionId: 'pred-blr-elec',
+      sourceSocietyId: 'soc-mys-gen',
+      sourceSocietyName: 'Mysuru General Labour & Services Cooperative',
+      destinationSocietyId: 'soc-blr-elec',
+      destinationSocietyName: 'Bengaluru Central Electricians Cooperative Society',
+      destinationZone: 'Indiranagar & Koramangala Cluster',
+      destinationCity: 'Bengaluru',
+      serviceCategory: 'Electrician',
+      workerCount: 6,
+      allocationDetails: {
+        timeHorizon: 'Next 48h',
+        actionRecommendation: 'Mobilize 6 certified solar/electrical technicians from Mysuru reserve',
+        originCity: 'Mysuru'
+      },
+      reason: 'Monsoon surge overload and grid fault repairs',
+      demandContext: 'Very High',
+      status: 'balanced'
+    };
+
+    const createRedistRes = await request('/api/federation/redistribute', {
+      method: 'POST',
+      body: redistributionPayload
+    });
+
+    assert(
+      createRedistRes.status === 201 &&
+      createRedistRes.data.success === true &&
+      createRedistRes.data.redistribution?.sourceSocietyName === 'Mysuru General Labour & Services Cooperative' &&
+      createRedistRes.data.redistribution?.destinationSocietyName === 'Bengaluru Central Electricians Cooperative Society' &&
+      createRedistRes.data.redistribution?.workerCount === 6 &&
+      createRedistRes.data.redistribution?.status === 'balanced',
+      'POST /api/federation/redistribute persisted source/dest societies, worker count, and status'
+    );
+
+    // 28. Stage 5C Workforce Redistribution Fetch (GET /api/federation/redistributions)
+    console.log('\n[28/28] Testing Stage 5C Workforce Redistribution Listing (GET /api/federation/redistributions)...');
+    const getRedistRes = await request('/api/federation/redistributions');
+    assert(
+      getRedistRes.status === 200 &&
+      getRedistRes.data.success === true &&
+      Array.isArray(getRedistRes.data.redistributions) &&
+      getRedistRes.data.redistributions.length >= 1,
+      `GET /api/federation/redistributions returned ${getRedistRes.data.count || getRedistRes.data.redistributions?.length} redistribution record(s)`
     );
   } catch (err) {
     console.error('Fatal test error:', err.message);

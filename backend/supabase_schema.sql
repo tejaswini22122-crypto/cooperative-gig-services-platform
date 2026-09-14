@@ -658,3 +658,27 @@ ALTER TABLE training_courses ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "cooperative_societies_all" ON cooperative_societies FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "training_courses_all" ON training_courses FOR ALL USING (true) WITH CHECK (true);
 
+-- 12. WORKFORCE REDISTRIBUTIONS TABLE (Stage 5C Federation Inter-Society Allocations)
+CREATE TABLE IF NOT EXISTS workforce_redistributions (
+  id TEXT PRIMARY KEY DEFAULT ('REDIST-' || substr(md5(random()::text), 1, 8)),
+  prediction_id TEXT,
+  source_society_id TEXT,
+  source_society_name TEXT NOT NULL,
+  destination_society_id TEXT,
+  destination_society_name TEXT NOT NULL,
+  destination_zone TEXT,
+  destination_city TEXT,
+  service_category TEXT NOT NULL,
+  worker_count INTEGER DEFAULT 1,
+  allocation_details JSONB DEFAULT '{}'::jsonb,
+  reason TEXT,
+  demand_context TEXT,
+  status TEXT DEFAULT 'balanced',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE workforce_redistributions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "workforce_redistributions_all" ON workforce_redistributions FOR ALL USING (true) WITH CHECK (true);
+
+

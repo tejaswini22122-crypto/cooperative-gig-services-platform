@@ -37,7 +37,8 @@ export type OfflineActionType =
   | 'CREATE_WORKER'
   | 'UPDATE_WORKER_PROFILE'
   | 'UPDATE_WORKER_VERIFICATION'
-  | 'UPDATE_SERVICE_RATE';
+  | 'UPDATE_SERVICE_RATE'
+  | 'CREATE_WORKFORCE_REDISTRIBUTION';
 
 export interface OfflineActionRecord {
   localId: string;
@@ -45,7 +46,7 @@ export interface OfflineActionRecord {
   idempotencyKey: string;
   actionType: OfflineActionType;
   relatedEntityId: string; // e.g. bookingId, jobId, claimId
-  relatedEntityType: 'booking' | 'job' | 'photo' | 'worker' | 'service' | 'welfare' | 'institution';
+  relatedEntityType: 'booking' | 'job' | 'photo' | 'worker' | 'service' | 'welfare' | 'institution' | 'federation';
   payload: Record<string, any>;
   syncStatus: SyncItemStatus;
   createdAt: string;

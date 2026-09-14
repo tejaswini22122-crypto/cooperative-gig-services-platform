@@ -502,6 +502,16 @@ class SyncManager {
           localId: `inst_${relatedEntityId}`
         });
       }
+    } else if (actionType === 'CREATE_WORKFORCE_REDISTRIBUTION') {
+      try {
+        await fetch('/api/federation/redistribute', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } catch (err) {
+        console.warn('[SyncManager] CREATE_WORKFORCE_REDISTRIBUTION sync failed', err);
+      }
     }
   }
 }

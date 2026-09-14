@@ -1,7 +1,7 @@
 // Co-op Connect Unified API & Offline Abstraction Layer
 import { syncManager } from './syncManager';
 import { offlineStorage, DB_STORES } from './offlineStorage';
-import { Booking, Worker, ServiceCategory, WelfareClaim, CooperativeGrievance, InstitutionalWorkOrder, AIDemandPrediction, CooperativeSociety, TrainingCourse } from '../types';
+import { Booking, Worker, ServiceCategory, WelfareClaim, CooperativeGrievance, InstitutionalWorkOrder, AIDemandPrediction, CooperativeSociety, TrainingCourse, WorkforceRedistribution } from '../types';
 import { MOCK_WELFARE_CLAIMS, MOCK_GRIEVANCES, MOCK_INSTITUTIONS, MOCK_DEMAND_PREDICTIONS, MOCK_COOPERATIVE_SOCIETIES, MOCK_TRAINING_COURSES } from '../data/mockData';
 import { OfflineActionType, PendingPhotoUpload } from '../pwa/types';
 
@@ -1275,6 +1275,96 @@ export const apiLayer = {
       fallback = fallback.filter(c => c.category.toLowerCase().includes(qCat));
     }
     return fallback;
+  },
+
+  // 23. Stage 5C Create Workforce Redistribution Record
+  async createWorkforceRedistribution(redistribution: Partial<WorkforceRedistribution>): Promise<{ success: boolean; redistribution: WorkforceRedistribution; isOffline: boolean }> {
+    const isCurrentlyOnline = this.isOnline();
+    const timestamp = new Date().toISOString();
+    const localRecord: WorkforceRedistribution = {
+      id: redistribution.id || `REDIST-${Date.now().toString(36).toUpperCase()}`,
+      predictionId: redistribution.predictionId,
+      sourceSocietyId: redistribution.sourceSocietyId,
+      sourceSocietyName: redistribution.sourceSocietyName || 'Karnataka Apex Federation Labour Pool',
+      destinationSocietyId: redistribution.destinationSocietyId,
+      destinationSocietyName: redistribution.destinationSocietyName || 'Regional Cooperative Society',
+      destinationZone: redistribution.destinationZone,
+      destinationCity: redistribution.destinationCity,
+      serviceCategory: redistribution.serviceCategory || 'General Trade',
+      workerCount: redistribution.workerCount || 1,
+      allocationDetails: redistribution.allocationDetails || {},
+      reason: redistribution.reason || 'Federation dynamic workforce rebalance',
+      demandContext: redistribution.demandContext || 'High Demand',
+      status: redistribution.status || 'balanced',
+      createdAt: redistribution.createdAt || timestamp
+    };
+
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch('/api/federation/redistribute', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(localRecord)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const serverRecord: WorkforceRedistribution = data.redistribution || localRecord;
+          try {
+            await offlineStorage.putOne(DB_STORES.APP_SETTINGS, {
+              localId: `redist_${serverRecord.id}`,
+              ...serverRecord,
+              updatedAt: timestamp
+            });
+          } catch (cacheErr) {
+            console.warn('[apiLayer] Error caching redistribution record:', cacheErr);
+          }
+          return { success: true, redistribution: serverRecord, isOffline: false };
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online createWorkforceRedistribution failed, queueing offline action', err);
+      }
+    }
+
+    // Offline handling
+    try {
+      await offlineStorage.putOne(DB_STORES.APP_SETTINGS, {
+        localId: `redist_${localRecord.id}`,
+        ...localRecord,
+        updatedAt: timestamp
+      });
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_redist_${localRecord.id}`,
+        actionType: 'CREATE_WORKFORCE_REDISTRIBUTION',
+        relatedEntityType: 'federation',
+        relatedEntityId: localRecord.id,
+        payload: localRecord
+      });
+      await syncManager.notifyQueueChanged();
+    } catch (offlineErr) {
+      console.warn('[apiLayer] Error storing offline redistribution record:', offlineErr);
+    }
+
+    return { success: true, redistribution: localRecord, isOffline: true };
+  },
+
+  // 24. Stage 5C Get Workforce Redistribution Records
+  async getWorkforceRedistributions(): Promise<WorkforceRedistribution[]> {
+    const isCurrentlyOnline = this.isOnline();
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch('/api/federation/redistributions');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.redistributions && Array.isArray(data.redistributions)) {
+            return data.redistributions;
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online getWorkforceRedistributions failed:', err);
+      }
+    }
+
+    return [];
   },
 
   // Image compressor helper
