@@ -25,6 +25,7 @@ interface AdminAppProps {
   onAddNewWorker: (worker: Worker) => void;
   onUpdateBookingStatus: (bookingId: string, status: BookingStatus) => void;
   onUpdateServiceRate: (serviceId: string, newRate: number) => void;
+  onUpdateWorkerVerification?: (workerId: string, status: 'Pending' | 'Verified' | 'Rejected', badge?: string) => void;
 }
 
 export const AdminApp: React.FC<AdminAppProps> = ({
@@ -35,6 +36,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({
   onAddNewWorker,
   onUpdateBookingStatus,
   onUpdateServiceRate,
+  onUpdateWorkerVerification,
 }) => {
   const [currentTab, setCurrentTab] = useState<AdminTab>('overview');
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
@@ -141,6 +143,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({
           <AdminWorkerManagement
             workers={workers}
             onAddNewWorker={onAddNewWorker}
+            onUpdateVerificationStatus={onUpdateWorkerVerification}
           />
         )}
 

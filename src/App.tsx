@@ -326,6 +326,82 @@ export default function App() {
     }
   };
 
+  const handleUpdateWorkerProfile = async (updatedWorker: Worker) => {
+    try {
+      const res = await apiLayer.updateWorkerProfile(updatedWorker.id, updatedWorker);
+      const workerToSet = res.worker || updatedWorker;
+      setWorkers((prev) =>
+        prev.map((w) => (w.id === updatedWorker.id ? { ...w, ...workerToSet } : w))
+      );
+    } catch (err) {
+      console.warn('[App] Error updating worker profile:', err);
+      setWorkers((prev) =>
+        prev.map((w) => (w.id === updatedWorker.id ? updatedWorker : w))
+      );
+    }
+
+    const notif: AppNotification = {
+      id: `notif-prof-${Date.now()}`,
+      title: 'Worker Profile & Skills Updated',
+      message: `Profile skills and trade certifications updated for ${updatedWorker.name}.`,
+      timestamp: 'Just now',
+      type: 'approval',
+      read: false,
+      channel: 'Push',
+    };
+    setNotifications((prev) => [notif, ...prev]);
+  };
+
+  const handleUpdateWorkerVerification = async (
+    workerId: string, 
+    verificationStatus: 'Pending' | 'Verified' | 'Rejected',
+    badge?: string
+  ) => {
+    try {
+      const res = await apiLayer.updateWorkerVerification(workerId, verificationStatus, badge);
+      const isVerifiedBool = verificationStatus === 'Verified';
+      setWorkers((prev) =>
+        prev.map((w) =>
+          w.id === workerId
+            ? {
+                ...w,
+                ...(res.worker || {}),
+                verificationStatus,
+                isVerified: isVerifiedBool,
+                ...(badge ? { verificationBadge: badge as any } : {}),
+              }
+            : w
+        )
+      );
+    } catch (err) {
+      console.warn('[App] Error updating worker verification:', err);
+      const isVerifiedBool = verificationStatus === 'Verified';
+      setWorkers((prev) =>
+        prev.map((w) =>
+          w.id === workerId
+            ? {
+                ...w,
+                verificationStatus,
+                isVerified: isVerifiedBool,
+                ...(badge ? { verificationBadge: badge as any } : {}),
+              }
+            : w
+        )
+      );
+    }
+
+    const notif: AppNotification = {
+      id: `notif-verif-${Date.now()}`,
+      title: `Worker Verification: ${verificationStatus}`,
+      message: `Society admin reviewed verification status for worker ID ${workerId} to ${verificationStatus}.`,
+      timestamp: 'Just now',
+      type: 'approval',
+      read: false,
+      channel: 'Push',
+    };
+    setNotifications((prev) => [notif, ...prev]);
+  };
+
   const handleAcceptIncomingJob = async (acceptedBooking: Booking) => {
     await handleUpdateBookingStatus(acceptedBooking.id, 'assigned');
   };
@@ -382,6 +458,7 @@ export default function App() {
               onAcceptIncomingJob={handleAcceptIncomingJob}
               onRejectIncomingJob={handleRejectIncomingJob}
               onToggleAvailability={handleToggleWorkerAvailability}
+              onUpdateProfile={handleUpdateWorkerProfile}
             />
           )}
 
@@ -394,6 +471,7 @@ export default function App() {
               onAddNewWorker={handleAddNewWorker}
               onUpdateBookingStatus={handleUpdateBookingStatus}
               onUpdateServiceRate={handleUpdateServiceRate}
+              onUpdateWorkerVerification={handleUpdateWorkerVerification}
             />
           )}
 

@@ -726,6 +726,123 @@ export const apiLayer = {
     return { success: true, isOffline: !isCurrentlyOnline };
   },
 
+  // 15b. Update Worker Profile (Skills, Experience, Certifications with offline queueing)
+  async updateWorkerProfile(workerId: string, updates: Partial<Worker>): Promise<{ success: boolean; worker?: Worker; isOffline: boolean }> {
+    const isCurrentlyOnline = this.isOnline();
+    const timestamp = new Date().toISOString();
+
+    const worker = await offlineStorage.getOne<any>(DB_STORES.WORKER_PROFILES, workerId);
+    let localWorker: Worker = worker ? { ...worker, ...updates } : ({ id: workerId, ...updates } as Worker);
+
+    await offlineStorage.putOne(DB_STORES.WORKER_PROFILES, {
+      ...localWorker,
+      localId: workerId,
+      syncStatus: isCurrentlyOnline ? 'synced' : 'pending',
+      updatedAt: timestamp
+    });
+
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch(`/api/workers/${workerId}/profile`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updates)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.worker) {
+            localWorker = data.worker;
+            await offlineStorage.putOne(DB_STORES.WORKER_PROFILES, {
+              ...localWorker,
+              localId: workerId,
+              syncStatus: 'synced',
+              updatedAt: timestamp
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online updateWorkerProfile failed, queuing offline action', err);
+      }
+    } else {
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_worker_prof_${workerId}_${Date.now()}`,
+        actionType: 'UPDATE_WORKER_PROFILE',
+        relatedEntityId: workerId,
+        relatedEntityType: 'worker',
+        payload: { updates }
+      });
+      await syncManager.notifyQueueChanged();
+    }
+
+    return { success: true, worker: localWorker, isOffline: !isCurrentlyOnline };
+  },
+
+  // 15c. Update Worker Verification Status (Admin Review with offline queueing)
+  async updateWorkerVerification(
+    workerId: string, 
+    verificationStatus: 'Pending' | 'Verified' | 'Rejected',
+    verificationBadge?: string
+  ): Promise<{ success: boolean; worker?: Worker; isOffline: boolean }> {
+    const isCurrentlyOnline = this.isOnline();
+    const timestamp = new Date().toISOString();
+
+    const isVerifiedBool = verificationStatus === 'Verified';
+    const worker = await offlineStorage.getOne<any>(DB_STORES.WORKER_PROFILES, workerId);
+    let localWorker: Worker = worker ? { 
+      ...worker, 
+      verificationStatus, 
+      isVerified: isVerifiedBool,
+      ...(verificationBadge ? { verificationBadge: verificationBadge as any } : {})
+    } : ({ 
+      id: workerId, 
+      verificationStatus, 
+      isVerified: isVerifiedBool,
+      ...(verificationBadge ? { verificationBadge: verificationBadge as any } : {})
+    } as Worker);
+
+    await offlineStorage.putOne(DB_STORES.WORKER_PROFILES, {
+      ...localWorker,
+      localId: workerId,
+      syncStatus: isCurrentlyOnline ? 'synced' : 'pending',
+      updatedAt: timestamp
+    });
+
+    if (isCurrentlyOnline) {
+      try {
+        const res = await fetch(`/api/workers/${workerId}/verification`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ verificationStatus, verificationBadge, isVerified: isVerifiedBool })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.worker) {
+            localWorker = data.worker;
+            await offlineStorage.putOne(DB_STORES.WORKER_PROFILES, {
+              ...localWorker,
+              localId: workerId,
+              syncStatus: 'synced',
+              updatedAt: timestamp
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('[apiLayer] Online updateWorkerVerification failed, queuing offline action', err);
+      }
+    } else {
+      await offlineStorage.enqueueAction({
+        idempotencyKey: `idemp_worker_verif_${workerId}_${Date.now()}`,
+        actionType: 'UPDATE_WORKER_VERIFICATION',
+        relatedEntityId: workerId,
+        relatedEntityType: 'worker',
+        payload: { verificationStatus, verificationBadge, isVerified: isVerifiedBool }
+      });
+      await syncManager.notifyQueueChanged();
+    }
+
+    return { success: true, worker: localWorker, isOffline: !isCurrentlyOnline };
+  },
+
   // 16. Get Welfare Claims (with IndexedDB fallback)
   async getWelfareClaims(): Promise<WelfareClaim[]> {
     const isCurrentlyOnline = this.isOnline();

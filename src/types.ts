@@ -92,6 +92,7 @@ export interface Worker {
   baseRatePerHour: number;
   isAvailable: boolean;
   isVerified: boolean;
+  verificationStatus?: 'Pending' | 'Verified' | 'Rejected';
   verificationBadge: 'Verified Member' | 'Cooperative Master' | 'Certified Professional' | 'Government Verified' | 'Skill India Certified';
   languages: string[];
   serviceArea: string;

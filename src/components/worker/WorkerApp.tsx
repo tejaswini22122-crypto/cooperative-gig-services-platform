@@ -26,6 +26,7 @@ interface WorkerAppProps {
   onAcceptIncomingJob: (booking: Booking) => void;
   onRejectIncomingJob: (bookingId: string) => void;
   onToggleAvailability?: (workerId: string, isAvailable: boolean) => void;
+  onUpdateProfile?: (updatedWorker: Worker) => void;
 }
 
 export const WorkerApp: React.FC<WorkerAppProps> = ({
@@ -36,6 +37,7 @@ export const WorkerApp: React.FC<WorkerAppProps> = ({
   onAcceptIncomingJob,
   onRejectIncomingJob,
   onToggleAvailability,
+  onUpdateProfile,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
   const [currentTab, setCurrentTab] = useState<WorkerTab>('dashboard');
@@ -159,6 +161,7 @@ export const WorkerApp: React.FC<WorkerAppProps> = ({
             worker={worker}
             currentLang={currentLang}
             onBack={() => setCurrentTab('dashboard')}
+            onUpdateProfile={onUpdateProfile}
           />
         )}
       </div>

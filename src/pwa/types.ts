@@ -35,6 +35,8 @@ export type OfflineActionType =
   | 'SAVE_DRAFT_INSTITUTIONAL_REQUEST'
   | 'RECORD_CASH_PAYMENT'
   | 'CREATE_WORKER'
+  | 'UPDATE_WORKER_PROFILE'
+  | 'UPDATE_WORKER_VERIFICATION'
   | 'UPDATE_SERVICE_RATE';
 
 export interface OfflineActionRecord {

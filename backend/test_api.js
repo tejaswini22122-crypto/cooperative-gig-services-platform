@@ -431,7 +431,7 @@ async function runTests() {
     );
 
     // 23. Federation Training Courses
-    console.log('\n[23/23] Testing Federation Training Courses (GET /api/federation/courses)...');
+    console.log('\n[23/26] Testing Federation Training Courses (GET /api/federation/courses)...');
     const coursesRes = await request('/api/federation/courses');
     assert(
       coursesRes.status === 200 && coursesRes.data.success && Array.isArray(coursesRes.data.courses) && coursesRes.data.count >= 4,
@@ -451,6 +451,101 @@ async function runTests() {
       hasCourseFields,
       'Course item includes title, category, durationHours, modulesCount, and enrolledWorkers',
       firstCourse
+    );
+
+    // 24. Stage 5B Worker Profile & Skill Profiling Update
+    console.log('\n[24/26] Testing Stage 5B Worker Profile & Skills Update (PATCH /api/workers/:id/profile)...');
+    const updatedCertifications = [
+      {
+        title: 'Master Solar Inverter & Micro-Grid Technician',
+        issuer: 'National Skill Development Corporation (NSDC)',
+        issueDate: '2025',
+        verified: true,
+        certificateNumber: 'NSDC-SOLAR-99882'
+      },
+      {
+        title: 'Industrial High Voltage Safety Precaution License',
+        issuer: 'Karnataka Electrical Inspectorate',
+        issueDate: '2023',
+        verified: true,
+        certificateNumber: 'KEI-BLR-LIC-8820'
+      }
+    ];
+
+    const profileUpdatePayload = {
+      primarySkill: 'Electrician',
+      experienceYears: 10,
+      skills: ['Concealed Wiring', 'DB Box Balancing', 'Solar Inverter Setup', 'Micro-Grid Maintenance'],
+      certifications: updatedCertifications,
+      about: 'Senior Master Electrician certified with NSQF Level-4 and Solar Inverter Micro-Grid accreditation.'
+    };
+
+    const profileUpdateRes = await request('/api/workers/w1/profile', {
+      method: 'PATCH',
+      body: profileUpdatePayload
+    });
+
+    assert(
+      profileUpdateRes.status === 200 &&
+      profileUpdateRes.data.worker?.experienceYears === 10 &&
+      Array.isArray(profileUpdateRes.data.worker?.skills) &&
+      profileUpdateRes.data.worker?.skills.includes('Solar Inverter Setup') &&
+      profileUpdateRes.data.worker?.certifications?.length === 2,
+      'PATCH /api/workers/w1/profile persisted primarySkill, skills, experienceYears, and certifications'
+    );
+
+    // 25. Stage 5B Worker Verification Lifecycle
+    console.log('\n[25/26] Testing Stage 5B Worker Verification Lifecycle (Pending -> Rejected -> Verified)...');
+    // Step A: Mark Pending
+    const markPendingRes = await request('/api/workers/w1/verification', {
+      method: 'PATCH',
+      body: { verificationStatus: 'Pending', isVerified: false }
+    });
+    assert(
+      markPendingRes.status === 200 &&
+      markPendingRes.data.worker?.verificationStatus === 'Pending' &&
+      markPendingRes.data.worker?.isVerified === false,
+      'PATCH /api/workers/w1/verification set status to "Pending" (isVerified=false)'
+    );
+
+    // Step B: Mark Rejected
+    const markRejectedRes = await request('/api/workers/w1/verification', {
+      method: 'PATCH',
+      body: { verificationStatus: 'Rejected', isVerified: false }
+    });
+    assert(
+      markRejectedRes.status === 200 &&
+      markRejectedRes.data.worker?.verificationStatus === 'Rejected' &&
+      markRejectedRes.data.worker?.isVerified === false,
+      'PATCH /api/workers/w1/verification set status to "Rejected" (isVerified=false)'
+    );
+
+    // Step C: Mark Verified with Badge Preservation
+    const markVerifiedRes = await request('/api/workers/w1/verification', {
+      method: 'PATCH',
+      body: {
+        verificationStatus: 'Verified',
+        isVerified: true,
+        verificationBadge: 'Cooperative Master'
+      }
+    });
+    assert(
+      markVerifiedRes.status === 200 &&
+      markVerifiedRes.data.worker?.verificationStatus === 'Verified' &&
+      markVerifiedRes.data.worker?.isVerified === true &&
+      markVerifiedRes.data.worker?.verificationBadge === 'Cooperative Master',
+      'PATCH /api/workers/w1/verification restored status to "Verified" with badge preserved'
+    );
+
+    // 26. Stage 5B Single Worker Fetch & Verification Consistency
+    console.log('\n[26/26] Testing Stage 5B Single Worker Fetch (GET /api/workers/:id)...');
+    const singleWorkerRes = await request('/api/workers/w1');
+    assert(
+      singleWorkerRes.status === 200 &&
+      singleWorkerRes.data.worker?.id === 'w1' &&
+      singleWorkerRes.data.worker?.verificationStatus === 'Verified' &&
+      singleWorkerRes.data.worker?.skills?.includes('Solar Inverter Setup'),
+      'GET /api/workers/w1 returns consistent verified worker profile and updated skills'
     );
   } catch (err) {
     console.error('Fatal test error:', err.message);

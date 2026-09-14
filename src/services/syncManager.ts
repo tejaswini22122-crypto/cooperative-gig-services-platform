@@ -393,6 +393,48 @@ class SyncManager {
         worker.syncStatus = 'synced';
         await offlineStorage.putOne(DB_STORES.WORKER_PROFILES, worker);
       }
+    } else if (actionType === 'UPDATE_WORKER_PROFILE') {
+      const worker = await offlineStorage.getOne<any>(DB_STORES.WORKER_PROFILES, relatedEntityId);
+      if (worker && payload.updates) {
+        Object.assign(worker, payload.updates);
+        try {
+          await fetch(`/api/workers/${relatedEntityId}/profile`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload.updates)
+          });
+        } catch (err) {
+          console.warn('[SyncManager] UPDATE_WORKER_PROFILE sync to server failed', err);
+        }
+        worker.syncStatus = 'synced';
+        await offlineStorage.putOne(DB_STORES.WORKER_PROFILES, worker);
+      }
+    } else if (actionType === 'UPDATE_WORKER_VERIFICATION') {
+      const worker = await offlineStorage.getOne<any>(DB_STORES.WORKER_PROFILES, relatedEntityId);
+      if (worker) {
+        if (payload.verificationStatus) {
+          worker.verificationStatus = payload.verificationStatus;
+          worker.isVerified = payload.verificationStatus === 'Verified';
+        }
+        if (payload.verificationBadge) {
+          worker.verificationBadge = payload.verificationBadge;
+        }
+        try {
+          await fetch(`/api/workers/${relatedEntityId}/verification`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              verificationStatus: payload.verificationStatus,
+              verificationBadge: payload.verificationBadge,
+              isVerified: payload.isVerified
+            })
+          });
+        } catch (err) {
+          console.warn('[SyncManager] UPDATE_WORKER_VERIFICATION sync to server failed', err);
+        }
+        worker.syncStatus = 'synced';
+        await offlineStorage.putOne(DB_STORES.WORKER_PROFILES, worker);
+      }
     } else if (actionType === 'UPDATE_SERVICE_RATE') {
       const service = await offlineStorage.getOne<any>(DB_STORES.SERVICE_CATEGORIES, relatedEntityId);
       if (service) {

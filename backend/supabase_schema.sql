@@ -58,6 +58,7 @@ CREATE TABLE workers (
   base_rate_per_hour NUMERIC NOT NULL,
   is_available BOOLEAN DEFAULT true,
   is_verified BOOLEAN DEFAULT true,
+  verification_status TEXT DEFAULT 'Verified',
   verification_badge TEXT DEFAULT 'Verified Member',
   languages JSONB DEFAULT '["Kannada", "Hindi", "English"]'::jsonb,
   service_area TEXT,

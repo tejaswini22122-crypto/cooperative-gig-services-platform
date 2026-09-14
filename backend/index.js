@@ -99,6 +99,7 @@ function toClientWorker(row) {
     baseRatePerHour: Number(row.base_rate_per_hour) || 200,
     isAvailable: Boolean(row.is_available),
     isVerified: Boolean(row.is_verified),
+    verificationStatus: row.verification_status || (row.is_verified ? 'Verified' : 'Pending'),
     verificationBadge: row.verification_badge || 'Verified Member',
     languages: row.languages || ['Kannada', 'Hindi', 'English'],
     serviceArea: row.service_area || 'Bengaluru Urban',
@@ -704,6 +705,8 @@ app.post('/api/workers', async (req, res) => {
     const body = req.body || {};
     const timestamp = new Date().toISOString();
     const id = body.id || `w-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const verificationStatus = body.verificationStatus || (body.isVerified !== false ? 'Verified' : 'Pending');
+    const isVerifiedBool = body.isVerified !== undefined ? Boolean(body.isVerified) : verificationStatus === 'Verified';
 
     const rowToInsert = {
       id,
@@ -726,7 +729,8 @@ app.post('/api/workers', async (req, res) => {
       eta_mins: Number(body.etaMins) || 15,
       base_rate_per_hour: Number(body.baseRatePerHour) || 200,
       is_available: body.isAvailable !== undefined ? Boolean(body.isAvailable) : true,
-      is_verified: body.isVerified !== undefined ? Boolean(body.isVerified) : true,
+      is_verified: isVerifiedBool,
+      verification_status: verificationStatus,
       verification_badge: body.verificationBadge || 'Verified Member',
       languages: body.languages || ['Kannada', 'Hindi', 'English'],
       service_area: body.serviceArea || 'Bengaluru Urban',
@@ -753,10 +757,10 @@ app.post('/api/workers', async (req, res) => {
       .select('*')
       .single();
 
-    if (error && (error.message?.includes('latitude') || error.message?.includes('longitude'))) {
-      console.warn('[POST /api/workers] Notice: Remote Supabase database is missing latitude/longitude columns. Retrying without coordinate columns. Run backend/stage2_geolocation_patch.sql to enable persistence.');
-      delete rowToInsert.latitude;
-      delete rowToInsert.longitude;
+    if (error && (error.message?.includes('latitude') || error.message?.includes('longitude') || error.message?.includes('verification_status'))) {
+      if (error.message?.includes('latitude')) delete rowToInsert.latitude;
+      if (error.message?.includes('longitude')) delete rowToInsert.longitude;
+      if (error.message?.includes('verification_status')) delete rowToInsert.verification_status;
       const retry = await supabase
         .from('workers')
         .insert(rowToInsert)
@@ -778,6 +782,9 @@ app.post('/api/workers', async (req, res) => {
       if (body.longitude !== undefined && clientWorker.longitude === undefined) {
         clientWorker.longitude = Number(body.longitude);
       }
+      if (clientWorker.verificationStatus === undefined) {
+        clientWorker.verificationStatus = verificationStatus;
+      }
     }
 
     res.status(201).json({
@@ -787,6 +794,130 @@ app.post('/api/workers', async (req, res) => {
     });
   } catch (err) {
     console.error('[POST /api/workers] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 14. GET SINGLE WORKER
+app.get('/api/workers/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { data, error } = await supabase
+      .from('workers')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (error || !data) {
+      return res.status(404).json({ success: false, message: 'Worker not found' });
+    }
+
+    res.json({ success: true, worker: toClientWorker(data) });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 15. UPDATE WORKER PROFILE (Skills, Experience, Certifications)
+app.patch(['/api/workers/:id/profile', '/api/workers/:id'], async (req, res) => {
+  try {
+    const { id } = req.params;
+    const body = req.body || {};
+
+    const updates = {};
+    if (body.primarySkill !== undefined) updates.primary_skill = body.primarySkill;
+    if (body.skills !== undefined) updates.skills = body.skills;
+    if (body.experienceYears !== undefined) updates.experience_years = Number(body.experienceYears);
+    if (body.certifications !== undefined) updates.certifications = body.certifications;
+    if (body.about !== undefined) updates.about = body.about;
+    if (body.baseRatePerHour !== undefined) updates.base_rate_per_hour = Number(body.baseRatePerHour);
+    if (body.serviceArea !== undefined) updates.service_area = body.serviceArea;
+    if (body.languages !== undefined) updates.languages = body.languages;
+    if (body.name !== undefined) updates.name = body.name;
+    if (body.phone !== undefined) updates.phone = body.phone;
+
+    let { data, error } = await supabase
+      .from('workers')
+      .update(updates)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+    if (!data) {
+      return res.status(404).json({ success: false, message: 'Worker not found' });
+    }
+
+    console.log(`[PATCH /api/workers/:id/profile] Updated profile for worker ${id}`);
+
+    res.json({
+      success: true,
+      message: 'Worker profile updated successfully in Supabase',
+      worker: toClientWorker(data)
+    });
+  } catch (err) {
+    console.error('[PATCH /api/workers/:id/profile] Error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// 16. UPDATE WORKER VERIFICATION STATUS (Admin Review Lifecycle)
+app.patch('/api/workers/:id/verification', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { verificationStatus, verificationBadge, isVerified } = req.body;
+
+    const statusVal = verificationStatus || (isVerified ? 'Verified' : 'Pending');
+    const isVerifiedBool = isVerified !== undefined ? Boolean(isVerified) : statusVal === 'Verified';
+
+    const updates = {
+      is_verified: isVerifiedBool,
+      verification_status: statusVal
+    };
+    if (verificationBadge) {
+      updates.verification_badge = verificationBadge;
+    }
+
+    let { data, error } = await supabase
+      .from('workers')
+      .update(updates)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error && error.message?.includes('verification_status')) {
+      console.warn('[PATCH /api/workers/:id/verification] Column verification_status missing, updating is_verified & badge only');
+      delete updates.verification_status;
+      const retry = await supabase
+        .from('workers')
+        .update(updates)
+        .eq('id', id)
+        .select('*')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
+    if (error) throw error;
+    if (!data) {
+      return res.status(404).json({ success: false, message: 'Worker not found' });
+    }
+
+    const clientWorker = toClientWorker(data);
+    if (clientWorker) {
+      clientWorker.verificationStatus = statusVal;
+      if (verificationBadge) clientWorker.verificationBadge = verificationBadge;
+    }
+
+    console.log(`[PATCH /api/workers/:id/verification] Updated verification for worker ${id} to "${statusVal}"`);
+
+    res.json({
+      success: true,
+      message: `Worker verification status updated to ${statusVal}`,
+      worker: clientWorker
+    });
+  } catch (err) {
+    console.error('[PATCH /api/workers/:id/verification] Error:', err.message);
     res.status(500).json({ success: false, message: err.message });
   }
 });
