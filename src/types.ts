@@ -191,6 +191,7 @@ export interface Booking {
   additionalWork?: AdditionalWorkRequest;
   paymentStatus: 'pending' | 'paid_online' | 'cash_on_delivery';
   paymentMethod?: 'UPI' | 'RuPay Card' | 'Net Banking' | 'Wallet' | 'Cash';
+  transactionId?: string;
   timeline: {
     confirmedAt: string;
     assignedAt?: string;

@@ -17,8 +17,11 @@ import {
   MessageSquare, 
   Sparkles, 
   QrCode,
-  Zap
+  Zap,
+  FileDown,
+  Printer
 } from 'lucide-react';
+import { receiptService } from '../../services/receiptService';
 
 interface LiveTrackingViewProps {
   booking: Booking;
@@ -27,6 +30,7 @@ interface LiveTrackingViewProps {
   onUpdateStatus: (newStatus: BookingStatus) => void;
   onProceedToPayment: () => void;
   onCancelBooking: () => void;
+  onViewReceipt?: (booking: Booking) => void;
 }
 
 export const LiveTrackingView: React.FC<LiveTrackingViewProps> = ({
@@ -36,6 +40,7 @@ export const LiveTrackingView: React.FC<LiveTrackingViewProps> = ({
   onUpdateStatus,
   onProceedToPayment,
   onCancelBooking,
+  onViewReceipt,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -118,14 +123,26 @@ export const LiveTrackingView: React.FC<LiveTrackingViewProps> = ({
           </div>
         </div>
 
-        {booking.status !== 'completed' && booking.status !== 'cancelled' && (
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => setShowCancelModal(true)}
-            className="text-xs text-red-600 hover:text-red-700 font-semibold px-2 py-1 rounded hover:bg-red-50 cursor-pointer"
+            id="btn-live-header-receipt"
+            type="button"
+            onClick={() => onViewReceipt ? onViewReceipt(booking) : receiptService.printReceipt(booking)}
+            className="text-xs text-emerald-700 hover:text-emerald-800 font-semibold px-2.5 py-1 rounded-xl hover:bg-emerald-50 cursor-pointer flex items-center gap-1 border border-emerald-200 bg-white"
+            title="View & Download Official Receipt"
           >
-            Cancel Booking
+            <FileDown className="w-3.5 h-3.5" />
+            <span>Receipt</span>
           </button>
-        )}
+          {booking.status !== 'completed' && booking.status !== 'cancelled' && (
+            <button
+              onClick={() => setShowCancelModal(true)}
+              className="text-xs text-red-600 hover:text-red-700 font-semibold px-2 py-1 rounded hover:bg-red-50 cursor-pointer"
+            >
+              Cancel Booking
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Emergency Priority SLA Countdown Banner */}
@@ -366,15 +383,27 @@ export const LiveTrackingView: React.FC<LiveTrackingViewProps> = ({
               </p>
             </div>
           </div>
-          <button
-            id="btn-proceed-payment"
-            onClick={onProceedToPayment}
-            className="w-full sm:w-auto px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <CreditCard className="w-4 h-4" />
-            <span>Proceed to Payment & Review</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <button
+              id="btn-live-receipt"
+              type="button"
+              onClick={() => onViewReceipt ? onViewReceipt(booking) : receiptService.printReceipt(booking)}
+              className="px-3.5 py-2.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-bold rounded-xl shadow-xs transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+              title="Print or Download Receipt"
+            >
+              <FileDown className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Receipt</span>
+            </button>
+            <button
+              id="btn-proceed-payment"
+              onClick={onProceedToPayment}
+              className="flex-1 sm:flex-initial px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <CreditCard className="w-4 h-4" />
+              <span>Proceed to Payment & Review</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 

@@ -16,16 +16,20 @@ import {
   Sparkles,
   HeartHandshake,
   WifiOff,
-  AlertTriangle
+  AlertTriangle,
+  Printer,
+  Download
 } from 'lucide-react';
 import { apiLayer } from '../../services/apiLayer';
 import { syncManager } from '../../services/syncManager';
+import { receiptService } from '../../services/receiptService';
 
 interface PaymentViewProps {
   booking: Booking;
   currentLang: LanguageCode;
   onBack: () => void;
-  onPaymentSuccess: (paymentMethod: 'UPI' | 'RuPay Card' | 'Net Banking' | 'Cash') => void;
+  onPaymentSuccess: (paymentMethod: 'UPI' | 'RuPay Card' | 'Net Banking' | 'Cash', txnId?: string) => void;
+  onViewReceipt?: (booking: Booking) => void;
 }
 
 export const PaymentView: React.FC<PaymentViewProps> = ({
@@ -33,6 +37,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
   currentLang,
   onBack,
   onPaymentSuccess,
+  onViewReceipt,
 }) => {
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
   const [selectedMethod, setSelectedMethod] = useState<'UPI' | 'RuPay Card' | 'Net Banking' | 'Cash'>('UPI');
@@ -70,10 +75,10 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
       if (selectedMethod === 'Cash') {
         // Record cash payment locally or online
         await apiLayer.recordCashPayment(booking.id, booking.pricing.total);
-        onPaymentSuccess('Cash');
+        onPaymentSuccess('Cash', `CASH-COOP-${Date.now().toString().slice(-6)}`);
       } else {
         // Online digital payment
-        await apiLayer.processOnlinePayment(booking.id, selectedMethod, booking.pricing.total);
+        const res = await apiLayer.processOnlinePayment(booking.id, selectedMethod, booking.pricing.total);
         try {
           confetti({
             particleCount: 80,
@@ -83,7 +88,7 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
         } catch (err) {
           // confetti canvas fallback
         }
-        onPaymentSuccess(selectedMethod);
+        onPaymentSuccess(selectedMethod, res?.txnId);
       }
     } catch (err: any) {
       setOfflineWarning(err.message || 'Payment processing failed');
@@ -153,9 +158,21 @@ export const PaymentView: React.FC<PaymentViewProps> = ({
               <p className="text-xs text-slate-500 mt-0.5">{booking.subService}</p>
             )}
           </div>
-          <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full">
-            Completed
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              id="btn-payment-invoice-view"
+              type="button"
+              onClick={() => onViewReceipt ? onViewReceipt(booking) : receiptService.printReceipt(booking)}
+              className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors flex items-center gap-1 cursor-pointer shadow-xs"
+              title="Print or Download Receipt"
+            >
+              <Printer className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Receipt</span>
+            </button>
+            <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full">
+              Completed
+            </span>
+          </div>
         </div>
 
         {/* Itemized list */}

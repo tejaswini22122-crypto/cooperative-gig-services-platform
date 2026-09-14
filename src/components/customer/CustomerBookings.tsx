@@ -16,12 +16,15 @@ import {
   Filter
 } from 'lucide-react';
 
+import { receiptService } from '../../services/receiptService';
+
 interface CustomerBookingsProps {
   bookings: Booking[];
   currentLang: LanguageCode;
   onBack: () => void;
   onSelectBooking: (booking: Booking) => void;
   onBookNew: () => void;
+  onViewReceipt?: (booking: Booking) => void;
 }
 
 export const CustomerBookings: React.FC<CustomerBookingsProps> = ({
@@ -30,6 +33,7 @@ export const CustomerBookings: React.FC<CustomerBookingsProps> = ({
   onBack,
   onSelectBooking,
   onBookNew,
+  onViewReceipt,
 }) => {
   const [tab, setTab] = useState<'all' | 'ongoing' | 'completed' | 'cancelled'>('all');
 
@@ -194,7 +198,7 @@ export const CustomerBookings: React.FC<CustomerBookingsProps> = ({
                   </span>
 
                   <div className="flex items-center gap-2">
-                    {isOngoing ? (
+                    {isOngoing && (
                       <button
                         onClick={() => onSelectBooking(b)}
                         className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl shadow transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
@@ -202,15 +206,22 @@ export const CustomerBookings: React.FC<CustomerBookingsProps> = ({
                         <span>Live Track</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
-                    ) : (
-                      <button
-                        onClick={() => alert(`Receipt downloaded: ${b.bookingCode}-Invoice.pdf`)}
-                        className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1 cursor-pointer"
-                      >
-                        <FileDown className="w-3.5 h-3.5" />
-                        <span>Receipt</span>
-                      </button>
                     )}
+                    <button
+                      id={`btn-receipt-${b.id || b.bookingCode}`}
+                      onClick={() => {
+                        if (onViewReceipt) {
+                          onViewReceipt(b);
+                        } else {
+                          receiptService.downloadReceipt(b);
+                        }
+                      }}
+                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors flex items-center gap-1 cursor-pointer"
+                      title="View & Download Official Receipt"
+                    >
+                      <FileDown className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Receipt</span>
+                    </button>
                   </div>
                 </div>
               </div>

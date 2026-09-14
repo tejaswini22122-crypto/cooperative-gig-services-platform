@@ -13,6 +13,7 @@ import { CustomerBookings } from './CustomerBookings';
 import { CustomerProfile } from './CustomerProfile';
 import { CustomerOnboarding } from './CustomerOnboarding';
 import { EmergencyBookingModal } from './EmergencyBookingModal';
+import { BookingReceiptModal } from './BookingReceiptModal';
 import { 
   Home, 
   Grid, 
@@ -62,6 +63,7 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({
   const [selectedWorker, setSelectedWorker] = useState<Worker>(workers[0]);
   const [currentBooking, setCurrentBooking] = useState<Booking>(bookings[0]);
   const [isEmergencyModalOpen, setIsEmergencyModalOpen] = useState<boolean>(false);
+  const [receiptModalBooking, setReceiptModalBooking] = useState<Booking | null>(null);
 
   // Find active ongoing booking if any
   const activeBooking = bookings.find((b) => b.status !== 'completed' && b.status !== 'cancelled');
@@ -109,10 +111,17 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({
     }
   };
 
-  const handlePaymentSuccess = (method: any) => {
+  const handlePaymentSuccess = (method: any, txnId?: string) => {
     if (currentBooking && currentBooking.id) {
+      const transactionId = txnId || (method === 'Cash' ? `CASH-COOP-${Date.now().toString().slice(-6)}` : `TXN-COOP-${Date.now().toString().slice(-6)}`);
       onCompletePayment(currentBooking.id, method);
-      setCurrentBooking({ ...currentBooking, paymentStatus: 'paid_online', paymentMethod: method });
+      setCurrentBooking({ 
+        ...currentBooking, 
+        paymentStatus: method === 'Cash' ? 'cash_on_delivery' : 'paid_online', 
+        paymentMethod: method,
+        status: 'completed',
+        transactionId
+      });
       setCurrentScreen('rating');
     }
   };
@@ -213,6 +222,7 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({
             onBack={() => setCurrentScreen('home')}
             onUpdateStatus={handleStatusUpdate}
             onProceedToPayment={() => setCurrentScreen('payment')}
+            onViewReceipt={(b) => setReceiptModalBooking(b)}
             onCancelBooking={() => {
               handleStatusUpdate('cancelled');
               setCurrentScreen('home');
@@ -226,6 +236,7 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({
             currentLang={currentLang}
             onBack={() => setCurrentScreen('live_track')}
             onPaymentSuccess={handlePaymentSuccess}
+            onViewReceipt={(b) => setReceiptModalBooking(b)}
           />
         )}
 
@@ -248,6 +259,7 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({
             onBack={() => setCurrentScreen('home')}
             onSelectBooking={handleViewActiveBooking}
             onBookNew={() => setCurrentScreen('categories')}
+            onViewReceipt={(b) => setReceiptModalBooking(b)}
           />
         )}
 
@@ -318,6 +330,13 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({
         currentLang={currentLang}
         onClose={() => setIsEmergencyModalOpen(false)}
         onConfirmEmergencyBooking={handleConfirmEmergencyBooking}
+      />
+
+      {/* Official Booking Receipt & Invoice Modal */}
+      <BookingReceiptModal
+        isOpen={!!receiptModalBooking}
+        booking={receiptModalBooking}
+        onClose={() => setReceiptModalBooking(null)}
       />
     </div>
   );
